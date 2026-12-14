@@ -1,33 +1,32 @@
 import type { InputFile } from '../core/policy';
+import type { Snapshot } from '../core/snapshot';
+import type { Issue } from '../core/validate';
 
 export interface LoadRequest {
   type: 'load';
+  revision: number;
   files: InputFile[];
 }
 
-export interface FileSummary {
-  path: string;
-  policyId: string | null;
-  lines: number;
-  xmlErrors: string[];
-  /** Saving without edits gives the same bytes. */
-  roundTrips: boolean;
-}
-
-export interface LoadResult {
-  type: 'loaded';
+/** Sent as soon as files are parsed and the fast checks have run. */
+export interface ModelMessage {
+  type: 'model';
+  revision: number;
+  snapshot: Snapshot;
   ms: number;
-  files: FileSummary[];
-  unreadable: { path: string; error: string }[];
-  nodeCounts: Record<string, number>;
-  edgeCount: number;
-  issues: IssueSummary[];
 }
 
-export interface IssueSummary {
-  severity: 'error' | 'warning' | 'info';
-  code: string;
-  message: string;
-  file?: string;
-  line?: number;
+/** Sent later, when the slower schema check has finished. */
+export interface SchemaMessage {
+  type: 'schema';
+  revision: number;
+  issues: Issue[];
 }
+
+export interface FailureMessage {
+  type: 'failed';
+  revision: number;
+  error: string;
+}
+
+export type WorkerMessage = ModelMessage | SchemaMessage | FailureMessage;

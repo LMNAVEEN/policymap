@@ -3,3 +3,5 @@ dist/
 vendor/
 *.tsbuildinfo
 coverage/
+test-results/
+playwright-report/

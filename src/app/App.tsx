@@ -1,71 +1,80 @@
-import { useMemo, useState } from 'react';
-import type { LoadRequest, LoadResult } from '../worker/protocol';
+import { MotionConfig } from 'motion/react';
+import { useEffect, useRef } from 'react';
+import { MapView } from './map/MapView';
+import { DetailPanel } from './panels/DetailPanel';
+import { IssuesPanel } from './panels/IssuesPanel';
+import { LoadScreen, readFiles } from './panels/LoadScreen';
+import { SearchPalette } from './panels/SearchPalette';
+import { TopBar } from './panels/TopBar';
+import { currentView, useMap } from './state/store';
+import { drillFor } from './views/buildView';
 
-/** Phase 1 check page: load policy files and see what the parser and graph found. */
 export function App() {
-  const worker = useMemo(() => new Worker(new URL('../worker/model.worker.ts', import.meta.url), { type: 'module' }), []);
-  const [result, setResult] = useState<LoadResult | null>(null);
-
-  const load = async (list: FileList | null) => {
-    if (!list?.length) return;
-    const files = await Promise.all(
-      [...list].filter((f) => f.name.toLowerCase().endsWith('.xml')).map(async (f) => ({ path: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })),
-    );
-    worker.onmessage = (e: MessageEvent<LoadResult>) => setResult(e.data);
-    worker.postMessage({ type: 'load', files } satisfies LoadRequest);
-  };
+  const status = useMap((s) => s.status);
+  const hasModel = useMap((s) => !!s.model);
+  const reducedMotion = useMap((s) => s.reducedMotion);
+  const fileInput = useRef<HTMLInputElement>(null);
+  useKeyboard();
 
   return (
-    <main>
-      <h1>PolicyMap</h1>
-      <p className="muted">Phases 1 and 2: parser, dependency graph and checks. Files stay in this browser.</p>
-      <label className="drop">
-        Choose policy files (.xml)
-        <input type="file" multiple accept=".xml" onChange={(e) => load(e.target.files)} />
-      </label>
-
-      {result && (
-        <>
-          <h2>Files</h2>
-          <table>
-            <thead>
-              <tr><th>File</th><th>Policy</th><th>Lines</th><th>Round trip</th><th>XML problems</th></tr>
-            </thead>
-            <tbody>
-              {result.files.map((f) => (
-                <tr key={f.path}>
-                  <td>{f.path}</td>
-                  <td>{f.policyId ?? <span className="warn">not a policy</span>}</td>
-                  <td>{f.lines}</td>
-                  <td>{f.roundTrips ? 'identical' : <span className="bad">differs</span>}</td>
-                  <td>{f.xmlErrors.length ? <span className="bad">{f.xmlErrors.join('; ')}</span> : 'none'}</td>
-                </tr>
-              ))}
-              {result.unreadable.map((f) => (
-                <tr key={f.path}><td>{f.path}</td><td colSpan={4} className="bad">{f.error}</td></tr>
-              ))}
-            </tbody>
-          </table>
-
-          <h2>Graph</h2>
-          <p>
-            {Object.entries(result.nodeCounts).map(([k, v]) => `${v} ${k}`).join(' · ')} · {result.edgeCount} references ·
-            parsed and checked in {result.ms.toFixed(0)} ms
-          </p>
-          <h2>Problems</h2>
-          <p>{(['error', 'warning', 'info'] as const).map((s) => `${result.issues.filter((i) => i.severity === s).length} ${s}`).join(' · ')}</p>
-          {result.issues.length > 0 && (
-            <ul className="issues">
-              {result.issues.map((i, n) => (
-                <li key={n} className={i.severity}>
-                  <span className="where">{i.file ? `${i.file}:${i.line}` : ''}</span> {i.message}
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="muted">These checks cannot prove a policy runs. Test in a B2C tenant before release.</p>
-        </>
+    <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
+      {hasModel && status !== 'failed' ? (
+        <div className="shell">
+          <TopBar onLoadFiles={() => fileInput.current?.click()} />
+          <div className="workspace">
+            <div className="map" data-testid="map">
+              <MapView />
+            </div>
+            <DetailPanel />
+          </div>
+          <IssuesPanel />
+          <footer className="limit">These checks cannot prove a policy runs. Test in a B2C tenant before release.</footer>
+          <SearchPalette />
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            accept=".xml"
+            hidden
+            onChange={async (e) => {
+              if (e.target.files) {
+                const files = await readFiles(e.target.files);
+                if (files.length) useMap.getState().load(files);
+              }
+              e.target.value = '';
+            }}
+          />
+        </div>
+      ) : (
+        <LoadScreen />
       )}
-    </main>
+    </MotionConfig>
   );
+}
+
+/** Ctrl+K or / to search, Escape to close or deselect, Enter to open, Backspace to go up a level. */
+function useKeyboard() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = useMap.getState();
+      if (!s.model) return;
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
+        e.preventDefault();
+        s.setSearchOpen(true);
+      } else if (typing || s.searchOpen) {
+        return;
+      } else if (e.key === 'Escape') {
+        s.select(undefined);
+      } else if (e.key === 'Enter' && s.selected) {
+        const node = s.model.nodes.get(s.selected);
+        const view = node && drillFor(node);
+        if (view) s.drill(view);
+      } else if (e.key === 'Backspace') {
+        if (currentView(s).level !== 'policies') s.up();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 }
