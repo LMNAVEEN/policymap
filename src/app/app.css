@@ -1,0 +1,29 @@
+:root {
+  --bg: #1c1f24;
+  --panel: #252931;
+  --text: #e8eaed;
+  --muted: #9aa0a8;
+  --accent: #8ecae6;
+  --bad: #e5484d;
+  --warn: #f5a524;
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+body { margin: 0; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+h1 { font-weight: 600; margin: 0 0 4px; }
+h2 { font-size: 15px; font-weight: 600; margin-top: 28px; color: var(--accent); }
+.muted { color: var(--muted); }
+.bad, .issues .error { color: var(--bad); }
+.issues .warning { color: var(--warn); }
+.issues .info { color: var(--muted); }
+.issues { list-style: none; padding: 0; font-size: 14px; line-height: 1.6; }
+.where { font-family: ui-monospace, monospace; font-size: 12px; opacity: 0.8; }
+.warn { color: var(--warn); }
+.drop { display: inline-block; margin-top: 16px; padding: 14px 18px; border: 1px dashed var(--accent); border-radius: 8px; cursor: pointer; }
+.drop input { display: block; margin-top: 8px; color: var(--muted); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--panel); }
+th { color: var(--muted); font-weight: 500; }
