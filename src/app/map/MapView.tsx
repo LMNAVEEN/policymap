@@ -90,8 +90,10 @@ function Flow() {
   // What the last edit broke: the broken items, and everything along the path to the journeys.
   const impact = useMemo(() => {
     if (!guide) return undefined;
-    const broken = new Set(guide.edit.added.filter((i) => i.severity === 'error').flatMap((i) => i.nodes));
-    return { broken, path: new Set(guide.edit.impact.nodes) };
+    // Red only for breakage: a guide about a warning marks nothing.
+    const errors = guide.issues.filter((i) => i.severity === 'error');
+    if (!errors.length) return undefined;
+    return { broken: new Set(errors.flatMap((i) => i.nodes)), path: new Set(guide.impact.nodes) };
   }, [guide]);
   const impactOf = (key: string) => {
     if (!impact) return undefined;
@@ -103,7 +105,7 @@ function Flow() {
     if (!guide || !laidOut) return undefined;
     const ids = new Set(laidOut.nodes.map((n) => n.id));
     if (ids.has(guide.anchor)) return guide.anchor;
-    return guide.edit.impact.nodes.find((k) => ids.has(k)) ?? laidOut.nodes.find((n) => n.id.startsWith('missing:') && impactOf(n.id))?.id;
+    return guide.impact.nodes.find((k) => ids.has(k)) ?? laidOut.nodes.find((n) => n.id.startsWith('missing:') && impactOf(n.id))?.id;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide, laidOut]);
 
@@ -178,11 +180,17 @@ function Flow() {
   useEffect(() => {
     // Wait for the layout of the edited model; the previous one has the old positions.
     if (!guide || !guideAt || !laidOut || laidOut.view !== view || lastGuide.current === guide) return;
-    lastGuide.current = guide;
     const target = laidOut.nodes.find((n) => n.id === guideAt);
     if (!target) return;
     const zoom = 1;
-    flow.setViewport({ x: 3 * PAD - target.position.x * zoom, y: 2 * PAD - target.position.y * zoom, zoom }, { duration: reducedMotion ? 0 : 450 });
+    // Two frames later, like the camera move above, so this wins over a jump to the same item.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        lastGuide.current = guide;
+        flow.setViewport({ x: 3 * PAD - target.position.x * zoom, y: 2 * PAD - target.position.y * zoom, zoom }, { duration: reducedMotion ? 0 : 450 });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [guide, guideAt, laidOut, view, flow, reducedMotion]);
 
   const onNodeClick: NodeMouseHandler<CardFlowNode> = (_, node) => select(node.id);
@@ -210,7 +218,7 @@ function Flow() {
       <Controls showInteractive={false} />
       {guide && laidOut && !guideAt && (
         <Panel position="top-right" className="guide-panel">
-          <GuideCard edit={guide.edit} />
+          <GuideCard guide={guide} />
         </Panel>
       )}
       {view.hidden > 0 && (

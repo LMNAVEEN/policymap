@@ -10,8 +10,9 @@ export function TopBar({ onLoadFiles }: { onLoadFiles: () => void }) {
   const issuesOpen = useMap((s) => s.issuesOpen);
   const reducedMotion = useMap((s) => s.reducedMotion);
   const history = useMap((s) => s.history);
+  const ai = useMap((s) => s.aiSettings);
   const editing = useMap((s) => s.editing);
-  const { goTo, setSearchOpen, setIssuesOpen, setReducedMotion, undo, redo, exportFiles, notify } = useMap.getState();
+  const { goTo, setSearchOpen, setIssuesOpen, setReducedMotion, undo, redo, exportFiles, notify, setDialog } = useMap.getState();
   const counts = countBySeverity(model.issues);
   const modified = model.snapshot.files.filter((f) => f.modified).length;
 
@@ -62,6 +63,9 @@ export function TopBar({ onLoadFiles }: { onLoadFiles: () => void }) {
           <span className="count warning">{counts.warning}</span>
           <span className="count info">{counts.info}</span>
           {schemaPending ? <span className="pending">checking schema…</span> : <span className="pending done" data-testid="schema-done">schema checked</span>}
+        </button>
+        <button onClick={() => setDialog({ type: 'ai' })} data-testid="ai-settings" title="AI help: a local model explains problems and suggests fixes">
+          {ai.enabled && ai.model ? `AI: ${ai.model}` : 'AI off'}
         </button>
         <label className="toggle" title="Turn off animations">
           <input type="checkbox" checked={reducedMotion} onChange={(e) => setReducedMotion(e.target.checked)} />

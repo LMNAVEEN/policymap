@@ -1,5 +1,8 @@
 import { create } from 'zustand';
-import type { CheckedFix, Command, EditResult, HistoryState, Preview } from '../../core/edit';
+import type { CheckedFix, Command, HistoryState, Impact, Preview } from '../../core/edit';
+import { impactOf } from '../../core/edit/impact';
+import { DEFAULT_SETTINGS } from '../../core/guide/providers';
+import type { ModelSettings } from '../../core/guide/providers';
 import type { InputFile } from '../../core/policy';
 import type { Issue } from '../../core/validate';
 import { sortIssues } from '../../core/validate/sort';
@@ -12,7 +15,17 @@ import type { ViewState } from '../views/types';
 export type LoadStatus = 'empty' | 'loading' | 'ready' | 'failed';
 
 /** Dialogs opened from the details panel. */
-export type Dialog = { type: 'delete'; key: string } | { type: 'xml'; key: string; fragment: number } | { type: 'export' };
+export type Dialog = { type: 'delete'; key: string } | { type: 'xml'; key: string; fragment: number } | { type: 'ai' };
+
+/** The guide card: problems to explain, where they sit on the map, and what they break. */
+export interface Guide {
+  anchor: string;
+  title: string;
+  issues: Issue[];
+  impact: Impact;
+  /** The edit that caused the problems, when the guide opened after one. */
+  edit?: string;
+}
 
 export interface Notice {
   text: string;
@@ -40,8 +53,12 @@ interface MapState {
   history: HistoryState;
   /** An edit was sent and its result has not come back yet. */
   editing: boolean;
-  /** The last edit that broke something: drives the red path and the guide card. */
-  guide?: { anchor: string; edit: EditResult };
+  /** Drives the red path and the guide card: opened by an edit that broke something, or for any problem. */
+  guide?: Guide;
+  /** How to reach a local model. AI help is off until turned on here. */
+  aiSettings: ModelSettings;
+  /** Model addresses the user agreed to send to without asking again, until the page reloads. */
+  aiConsent: string[];
   notice?: Notice;
   dialog?: Dialog;
 
@@ -53,6 +70,10 @@ interface MapState {
   fixesFor(issue: Issue): Promise<CheckedFix[]>;
   exportFiles(all: boolean): Promise<{ path: string; bytes: Uint8Array }[]>;
   closeGuide(): void;
+  /** Opens the guide for a problem from the list, on the map where it sits. */
+  openGuide(issue: Issue): void;
+  setAiSettings(settings: ModelSettings): void;
+  allowAi(endpoint: string): void;
   setDialog(dialog: Dialog | undefined): void;
   notify(text: string, tone?: Notice['tone']): void;
   /** Opens a deeper view from the current one. */
@@ -109,7 +130,16 @@ export const useMap = create<MapState>((set, get) => {
         history: msg.history,
         editing: false,
         schemaPending: true,
-        guide: edit && broke ? { anchor: edit.focus ?? edit.impact.nodes[0] ?? '', edit } : undefined,
+        guide:
+          edit && broke
+            ? {
+                anchor: edit.focus ?? edit.impact.nodes[0] ?? '',
+                title: `${edit.label} broke ${brokenCount(edit.added) === 1 ? 'one thing' : `${brokenCount(edit.added)} things`}`,
+                issues: edit.added.filter((i) => i.severity === 'error'),
+                impact: edit.impact,
+                edit: edit.label,
+              }
+            : undefined,
       });
       if (edit && !broke) {
         const fixed = edit.resolved.filter((i) => i.severity === 'error').length;
@@ -150,6 +180,8 @@ export const useMap = create<MapState>((set, get) => {
     searchOpen: false,
     issuesOpen: false,
     reducedMotion: readMotionSetting(),
+    aiSettings: readAiSettings(),
+    aiConsent: [],
     history: {},
     editing: false,
 
@@ -192,6 +224,30 @@ export const useMap = create<MapState>((set, get) => {
     },
     closeGuide() {
       set({ guide: undefined });
+    },
+    openGuide(issue) {
+      const model = get().model;
+      if (!model) return;
+      const anchor = model.primaryNodeOf(issue);
+      if (anchor) get().jumpTo(anchor);
+      const where = anchor ? model.nodes.get(anchor) : undefined;
+      // Only errors break anything; a warning has no path to light up.
+      const impact = issue.severity === 'error' ? impactOf({ nodes: model.nodes, incoming: model.in }, issue.nodes) : { nodes: [], edges: [], journeys: [], policies: [] };
+      set({
+        guide: { anchor: anchor ?? '', title: `${issue.severity === 'error' ? 'Problem' : issue.severity === 'warning' ? 'Warning' : 'Note'}${where ? ` in ${where.id}` : ''}`, issues: [issue], impact },
+        issuesOpen: false,
+      });
+    },
+    setAiSettings(aiSettings) {
+      try {
+        localStorage.setItem(AI_KEY, JSON.stringify(aiSettings));
+      } catch {
+        // kept for this visit only
+      }
+      set({ aiSettings });
+    },
+    allowAi(endpoint) {
+      set({ aiConsent: [...get().aiConsent, endpoint] });
     },
     setDialog(dialog) {
       set({ dialog });
@@ -245,6 +301,21 @@ export const useMap = create<MapState>((set, get) => {
     },
   };
 });
+
+const AI_KEY = 'policymap.ai';
+
+const brokenCount = (issues: Issue[]) => issues.filter((i) => i.severity === 'error').length;
+
+/** Where the model runs is remembered; consent to send is not. */
+function readAiSettings(): ModelSettings {
+  try {
+    const stored = localStorage.getItem(AI_KEY);
+    if (stored) return { ...DEFAULT_SETTINGS, ...(JSON.parse(stored) as Partial<ModelSettings>) };
+  } catch {
+    // ignore
+  }
+  return DEFAULT_SETTINGS;
+}
 
 function readMotionSetting(): boolean {
   try {

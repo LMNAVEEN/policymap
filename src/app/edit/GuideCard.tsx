@@ -1,23 +1,28 @@
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import type { CheckedFix, EditResult } from '../../core/edit';
+import type { CheckedFix } from '../../core/edit';
+import type { Guide } from '../state/store';
 import { useMap } from '../state/store';
 import { nodeTitle } from '../views/text';
+import { AiHelp } from './AiHelp';
 import { DiffView } from './DiffView';
 import { WHY } from './explain';
 
 const MAX_LISTED = 2;
 
 /**
- * Opens beside the node an edit broke: what broke, why, which journeys it affects,
- * and a fix that code proposed and re-validated. Nothing changes until Apply.
+ * Opens beside the node a problem sits on: what broke, why, which journeys it affects,
+ * and a fix that code proposed and re-validated. A local model can explain more and
+ * propose another fix, which is checked the same way. Nothing changes until Apply.
  */
-export function GuideCard({ edit }: { edit: EditResult }) {
+export function GuideCard({ guide }: { guide: Guide }) {
   const model = useMap((s) => s.model)!;
   const editing = useMap((s) => s.editing);
+  const history = useMap((s) => s.history);
   const { fixesFor, run, undo, closeGuide, jumpTo } = useMap.getState();
-  const broken = edit.added.filter((i) => i.severity === 'error');
-  const first = broken[0];
+  const issues = guide.issues;
+  const first = issues[0];
+  const severity = first?.severity ?? 'error';
   const [fixes, setFixes] = useState<CheckedFix[] | 'loading' | 'failed'>('loading');
   const [choice, setChoice] = useState(0);
 
@@ -37,14 +42,14 @@ export function GuideCard({ edit }: { edit: EditResult }) {
 
   if (!first) return null;
   const fix = Array.isArray(fixes) ? fixes[choice] : undefined;
-  const journeys = edit.impact.journeys.map((k) => model.nodes.get(k)).filter((n) => !!n);
+  const journeys = guide.impact.journeys.map((k) => model.nodes.get(k)).filter((n) => !!n);
 
   return (
     <motion.div
-      className="guide"
+      className={`guide ${severity}`}
       data-testid="guide"
       role="dialog"
-      aria-label="What this edit broke"
+      aria-label={guide.title}
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.2 }}
@@ -53,17 +58,15 @@ export function GuideCard({ edit }: { edit: EditResult }) {
       onWheel={(e) => e.stopPropagation()}
     >
       <div className="guide-head">
-        <span className="guide-title">
-          {edit.label} broke {broken.length === 1 ? 'one thing' : `${broken.length} things`}
-        </span>
+        <span className="guide-title">{guide.title}</span>
         <button className="icon" onClick={closeGuide} aria-label="Close guide">×</button>
       </div>
 
       <section>
-        <h4>What broke</h4>
+        <h4>{guide.edit ? 'What broke' : 'What is wrong'}</h4>
         <ul className="issue-list">
-          {broken.slice(0, MAX_LISTED).map((issue, i) => (
-            <li key={i} className="error">
+          {issues.slice(0, MAX_LISTED).map((issue, i) => (
+            <li key={i} className={issue.severity}>
               <span className="dot" />
               <span>
                 {issue.message}
@@ -71,7 +74,7 @@ export function GuideCard({ edit }: { edit: EditResult }) {
               </span>
             </li>
           ))}
-          {broken.length > MAX_LISTED && <li className="muted">and {broken.length - MAX_LISTED} more like it</li>}
+          {issues.length > MAX_LISTED && <li className="muted">and {issues.length - MAX_LISTED} more like it</li>}
         </ul>
       </section>
 
@@ -96,8 +99,10 @@ export function GuideCard({ edit }: { edit: EditResult }) {
       <section>
         <h4>Suggested fix</h4>
         {fixes === 'loading' && <p className="muted">Looking for a fix and checking it…</p>}
-        {fixes === 'failed' && <p className="muted">The fix could not be prepared. Undo the edit, or change the XML.</p>}
-        {Array.isArray(fixes) && !fix && <p className="muted">No fix can be written automatically for this. Undo the edit, or change the XML.</p>}
+        {fixes === 'failed' && <p className="muted">The fix could not be prepared.</p>}
+        {Array.isArray(fixes) && !fix && (
+          <p className="muted">No fix can be written by code for this. {guide.edit ? 'Undo the edit, ask the AI, or change the XML.' : 'Ask the AI, or change the XML.'}</p>
+        )}
         {Array.isArray(fixes) && fixes.length > 1 && (
           <div className="fix-options" role="radiogroup">
             {fixes.map((f, i) => (
@@ -119,14 +124,20 @@ export function GuideCard({ edit }: { edit: EditResult }) {
         )}
       </section>
 
-      <div className="guide-actions">
-        {fix && (
-          <button className="button primary" disabled={editing} onClick={() => run(fix.command)} data-testid="apply-fix">
-            Apply fix
-          </button>
-        )}
-        <button disabled={editing} onClick={undo} data-testid="undo-edit">Undo the edit</button>
-      </div>
+      <AiHelp key={issues.map((i) => i.message).join('|')} guide={guide} offered={Array.isArray(fixes) ? fixes.map((f) => f.title) : []} />
+
+      {(fix || (guide.edit && history.undo)) && (
+        <div className="guide-actions">
+          {fix && (
+            <button className="button primary" disabled={editing} onClick={() => run(fix.command)} data-testid="apply-fix">
+              Apply suggested fix
+            </button>
+          )}
+          {guide.edit && history.undo && (
+            <button disabled={editing} onClick={undo} data-testid="undo-edit">Undo the edit</button>
+          )}
+        </div>
+      )}
     </motion.div>
   );
 }

@@ -2,6 +2,9 @@ import type { GraphEdge, NodeKind, Workspace } from '../policy';
 import type { Issue } from '../validate';
 import { retarget } from './commands';
 import type { Command, Plan } from './commands';
+import { distance } from './distance';
+
+export { distance };
 
 /** A fix written by code. The editor previews it and keeps it only if re-validation shows it works. */
 export interface FixProposal {
@@ -20,21 +23,6 @@ export function edgeOfIssue(ws: Workspace, issue: Issue): GraphEdge | undefined 
 const kindOfKey = (key: string) => key.slice(0, key.indexOf(':')) as NodeKind;
 /** Exchanges are scoped to their journey: the key's part before `/`. */
 const scopeOf = (key: string) => (key.startsWith('claimsExchange:') ? key.slice(0, key.lastIndexOf('/')) : kindOfKey(key));
-
-/** Edit distance, for "did you mean". */
-export function distance(a: string, b: string): number {
-  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = row[0]!;
-    row[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const cur = row[j]!;
-      row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = cur;
-    }
-  }
-  return row[b.length]!;
-}
 
 /** Existing Ids of the same kind (and journey, for exchanges) closest to `id`, best first. */
 export function closestIds(ws: Workspace, targetKey: string, id: string, max = 2): string[] {

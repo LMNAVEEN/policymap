@@ -191,6 +191,7 @@ export function describeRef(model: ModelIndex, key: string): string {
 }
 
 function IssueList({ issues }: { issues: Issue[] }) {
+  const openGuide = useMap((s) => s.openGuide);
   return (
     <ul className="issue-list">
       {issues.map((issue, i) => (
@@ -198,7 +199,8 @@ function IssueList({ issues }: { issues: Issue[] }) {
           <span className="dot" />
           <span>
             {issue.message}
-            {issue.at && <span className="where"> {issue.at.file}:{issue.at.startLine}</span>}
+            {issue.at && <span className="where"> {issue.at.file}:{issue.at.startLine}</span>}{' '}
+            <button className="link small" onClick={() => openGuide(issue)} data-testid="details-guide">Guide</button>
           </span>
         </li>
       ))}

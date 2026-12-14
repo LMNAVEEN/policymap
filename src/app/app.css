@@ -256,3 +256,22 @@ input, select { font: inherit; color: var(--text); background: var(--bg); border
 /* Notices */
 .notice { position: fixed; left: 0; right: 0; margin: 0 auto; width: fit-content; bottom: 48px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; z-index: 20; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); max-width: 70vw; }
 .notice.error { border-color: var(--error); }
+
+/* Guide for any problem, and AI help */
+.guide.warning { border-color: var(--warning); }
+.guide.info { border-color: var(--line); }
+.issue-rows li { display: flex; align-items: flex-start; gap: 4px; }
+.guide-button { font-size: 12px; padding: 2px 10px; margin: 3px 4px 0 0; flex: none; color: var(--muted); }
+.guide-button:hover { color: var(--text); }
+button.link.small, .small { font-size: 12px; }
+.ai { border-top: 1px solid var(--line); padding-top: 10px; }
+.consent { display: grid; gap: 8px; }
+.consent p { margin: 0; }
+.consent details summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+.payload { margin: 6px 0 0; max-height: 220px; overflow: auto; font: 11px/1.45 ui-monospace, 'Cascadia Code', monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; word-break: break-word; }
+.inline-actions { display: flex; gap: 8px; align-items: center; }
+.ai-explanation { background: var(--surface-2); border-radius: 6px; padding: 8px 10px; }
+.ai-fix { margin: 8px 0; }
+.form-grid { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px 10px; align-items: center; margin: 12px 0; }
+.form-grid .inline select { flex: 1; max-width: none; }
+.check { display: flex; gap: 6px; align-items: center; }

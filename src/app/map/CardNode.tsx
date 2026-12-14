@@ -23,7 +23,7 @@ export type CardFlowNode = Node<CardData, 'card'>;
 export const CardNode = memo(function CardNode({ data }: NodeProps<CardFlowNode>) {
   const { card, direction, selected, dimmed, impact, guide } = data;
   const select = useMap((s) => s.select);
-  const guideEdit = useMap((s) => (guide ? s.guide?.edit : undefined));
+  const openGuide = useMap((s) => (guide ? s.guide : undefined));
   const state = card.issues.error ? 'has-error' : card.issues.warning ? 'has-warning' : '';
   const classes = ['card', state, card.missing && 'missing', card.focus && 'focus', selected && 'selected', dimmed && 'dimmed', impact && `impact ${impact}`];
   const [target, source] = direction === 'DOWN' ? [Position.Top, Position.Bottom] : [Position.Left, Position.Right];
@@ -40,9 +40,9 @@ export const CardNode = memo(function CardNode({ data }: NodeProps<CardFlowNode>
       data-state={state || 'ok'}
       data-impact={impact}
     >
-      {guideEdit && (
+      {openGuide && (
         <NodeToolbar isVisible position={direction === 'DOWN' ? Position.Right : Position.Bottom} align="start" offset={16}>
-          <GuideCard edit={guideEdit} />
+          <GuideCard guide={openGuide} />
         </NodeToolbar>
       )}
       <Handle type="target" position={target} className="handle" isConnectable={false} />

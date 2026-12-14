@@ -2,6 +2,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { dependentsOf, isStructural } from '../../core/edit/impact';
 import type { Preview } from '../../core/edit';
+import { DEFAULT_URL, isLocal, listModels } from '../../core/guide/providers';
+import type { ModelSettings, ProviderKind } from '../../core/guide/providers';
 import { describeRef } from '../panels/DetailPanel';
 import { useMap } from '../state/store';
 import { KIND_LABEL, nodeTitle } from '../views/text';
@@ -26,6 +28,7 @@ export function Dialogs() {
         >
           {dialog.type === 'delete' && <DeleteDialog nodeKey={dialog.key} />}
           {dialog.type === 'xml' && <XmlDialog nodeKey={dialog.key} fragment={dialog.fragment} />}
+          {dialog.type === 'ai' && <AiSettingsDialog />}
         </motion.div>
       )}
     </AnimatePresence>
@@ -173,6 +176,97 @@ function XmlDialog({ nodeKey, fragment: index }: { nodeKey: string; fragment: nu
           }}
         >
           Apply
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Where the model runs. Off by default; a local server (Ollama, LM Studio, llama.cpp) keeps
+ * everything on this computer. Consent to send is asked for each request, not here.
+ */
+function AiSettingsDialog() {
+  useEscape();
+  const saved = useMap((s) => s.aiSettings);
+  const { setAiSettings, setDialog } = useMap.getState();
+  const [draft, setDraft] = useState<ModelSettings>(saved);
+  const [models, setModels] = useState<string[] | undefined>();
+  const [status, setStatus] = useState<{ text: string; ok: boolean } | undefined>();
+  const update = (patch: Partial<ModelSettings>) => setDraft((d) => ({ ...d, ...patch }));
+
+  const find = () => {
+    setStatus({ text: 'Looking for models…', ok: true });
+    listModels(draft).then(
+      (list) => {
+        setModels(list);
+        if (list.length && !list.includes(draft.model)) update({ model: list[0]! });
+        setStatus(list.length ? { text: `Found ${list.length} model${list.length > 1 ? 's' : ''}.`, ok: true } : { text: 'The server has no models. For Ollama, run: ollama pull llama3.2', ok: false });
+      },
+      (e: Error) => setStatus({ text: e.message, ok: false }),
+    );
+  };
+  useEffect(() => {
+    if (draft.enabled) find();
+    // Only when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="dialog" role="dialog" aria-label="AI help" data-testid="ai-dialog">
+      <h2>AI help</h2>
+      <p className="muted">
+        A language model can explain a problem in more depth and propose a fix. The checks stay in code: every fix is matched to your
+        file, checked again and shown as a diff, and nothing changes until you apply it. Before anything is sent you see exactly what,
+        with web addresses, tenant names, GUIDs, emails and secrets replaced by placeholders.
+      </p>
+      <label className="check">
+        <input type="checkbox" checked={draft.enabled} onChange={(e) => update({ enabled: e.target.checked })} data-testid="ai-enabled" /> Turn on AI help
+      </label>
+      <div className="form-grid">
+        <label htmlFor="ai-kind">Server</label>
+        <select
+          id="ai-kind"
+          value={draft.kind}
+          onChange={(e) => {
+            const kind = e.target.value as ProviderKind;
+            update({ kind, baseUrl: DEFAULT_URL[kind], model: '' });
+            setModels(undefined);
+          }}
+        >
+          <option value="ollama">Ollama</option>
+          <option value="openai">OpenAI-compatible (LM Studio, llama.cpp, vLLM)</option>
+        </select>
+        <label htmlFor="ai-url">Address</label>
+        <input id="ai-url" value={draft.baseUrl} onChange={(e) => update({ baseUrl: e.target.value })} spellCheck={false} data-testid="ai-url" />
+        <label htmlFor="ai-model">Model</label>
+        <div className="inline">
+          {models?.length ? (
+            <select id="ai-model" value={draft.model} onChange={(e) => update({ model: e.target.value })} data-testid="ai-model">
+              {models.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          ) : (
+            <input id="ai-model" value={draft.model} placeholder="e.g. llama3.2" onChange={(e) => update({ model: e.target.value })} spellCheck={false} data-testid="ai-model" />
+          )}
+          <button onClick={find} data-testid="ai-find">Find models</button>
+        </div>
+      </div>
+      {status && <p className={status.ok ? 'muted' : 'error-text'} data-testid="ai-status">{status.text}</p>}
+      {!isLocal(draft.baseUrl) && (
+        <p className="warning-text">This address is not on this computer. Redacted policy text would leave it each time you send.</p>
+      )}
+      <div className="dialog-actions">
+        <button onClick={() => setDialog(undefined)}>Cancel</button>
+        <button
+          className="button primary"
+          data-testid="ai-save"
+          disabled={draft.enabled && !draft.model.trim()}
+          onClick={() => {
+            setAiSettings({ ...draft, model: draft.model.trim(), baseUrl: draft.baseUrl.trim() });
+            setDialog(undefined);
+          }}
+        >
+          Save
         </button>
       </div>
     </div>

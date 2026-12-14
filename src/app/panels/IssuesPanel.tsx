@@ -29,7 +29,7 @@ export function IssuesPanel() {
 
 function Issues() {
   const model = useMap((s) => s.model)!;
-  const { jumpTo, setIssuesOpen } = useMap.getState();
+  const { jumpTo, setIssuesOpen, openGuide } = useMap.getState();
   const [shown, setShown] = useState<Record<Severity, boolean>>({ error: true, warning: true, info: false });
   const list = model.issues.filter((i) => shown[i.severity]);
 
@@ -57,6 +57,11 @@ function Issues() {
                   <span className="issue-message">{issue.message}</span>
                   {issue.at && <span className="where">{issue.at.file}:{issue.at.startLine}</span>}
                 </button>
+                {target && (
+                  <button className="guide-button" onClick={() => openGuide(issue)} data-testid="issue-guide" title="Explain this and suggest a fix">
+                    Guide
+                  </button>
+                )}
               </li>
             );
           })}
