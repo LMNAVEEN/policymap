@@ -10,8 +10,13 @@ import { folder, tenThousandLines } from './starterPack';
 
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
 
-function open(name = 'SocialAndLocalAccounts') {
-  const files = folder(name).files;
+function open(name = 'SocialAndLocalAccounts', eol?: 'crlf') {
+  let files = folder(name).files;
+  // The starter pack is published with LF; Windows tools often save the same files with CRLF.
+  if (eol === 'crlf') {
+    const encoder = new TextEncoder();
+    files = files.map((f) => ({ path: f.path, bytes: encoder.encode(decoder.decode(f.bytes).replace(/\r?\n/g, '\r\n')) }));
+  }
   return { files, ed: new PolicyEditor(files) };
 }
 
@@ -180,13 +185,19 @@ describe('editing the starter pack', () => {
   });
 
   const kinds: AddableKind[] = ['claim', 'technicalProfile', 'claimsTransformation', 'contentDefinition', 'journey', 'subJourney'];
-  it.each(kinds)('adding a %s to the extensions file gives a valid policy with the file’s line endings', async (kind) => {
-    const { ed } = open();
+  const cases = kinds.flatMap((kind) => [
+    { kind, eol: 'lf' as const },
+    { kind, eol: 'crlf' as const },
+  ]);
+  it.each(cases)('adding a $kind to an extensions file with $eol line endings gives a valid policy that keeps them', async ({ kind, eol }) => {
+    const { ed } = open('SocialAndLocalAccounts', eol === 'crlf' ? 'crlf' : undefined);
     const result = ed.run({ type: 'add', kind, id: `New${kind}`, policyId: 'B2C_1A_TrustFrameworkExtensions' });
     expect(result.added.filter((i) => i.severity === 'error')).toEqual([]);
     expect(keyOf(ed, kind, `New${kind}`)).toBeTruthy();
     const text = textOf(ed, 'TrustFrameworkExtensions.xml');
-    expect(text.replace(/\r\n/g, '').includes('\n')).toBe(false);
+    // Every line break, old and new, is the file's own kind.
+    if (eol === 'crlf') expect(text.replace(/\r\n/g, '').includes('\n')).toBe(false);
+    else expect(text.includes('\r')).toBe(false);
     const file = ed.ws.files.find((f) => f.path === 'TrustFrameworkExtensions.xml')!;
     expect(await checkSchema([file])).toEqual([]);
   });

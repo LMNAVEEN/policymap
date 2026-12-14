@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { load, starterFiles } from './helpers';
 
+// Each 3D test runs a browser drawing WebGL in software, which needs a lot of memory: one at a time.
+test.describe.configure({ mode: 'default' });
+
 const J = 'journey:SignUpOrSignIn';
 const overview = (page: Page) => page.getByTestId('overview');
 const item = (page: Page, key: string) => page.locator(`[data-testid="ov-item"][data-key="${key}"]`);

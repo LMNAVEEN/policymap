@@ -1,6 +1,6 @@
-# Builds PolicyMap and publishes it to GitHub Pages on every push to main.
+# Tests PolicyMap, then builds it and publishes it to GitHub Pages, on every push to main.
 # The site is static: parsing, checks and editing all run in the visitor's browser.
-name: Deploy to GitHub Pages
+name: Test and deploy to GitHub Pages
 
 on:
   push:
@@ -9,15 +9,73 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # The tests read Microsoft's starter pack, pinned to one commit by the script.
+      - uses: actions/cache@v6
+        with:
+          path: vendor/starter-pack
+          key: starter-pack-${{ hashFiles('scripts/fetch-starter-pack.mjs') }}
+      - run: npm run starter-pack
+
+      - run: npm run typecheck
+      - name: Unit tests
+        run: npx vitest run --project unit
+
+      - name: Install the browser for the browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npx playwright test --project chromium
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+
+  # Timings depend on the machine: GitHub's shared runners have no graphics card and vary in speed.
+  # They are measured and shown here, but do not block a release; the targets are checked locally.
+  timings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/cache@v6
+        with:
+          path: vendor/starter-pack
+          key: starter-pack-${{ hashFiles('scripts/fetch-starter-pack.mjs') }}
+      - run: npm run starter-pack
+      - name: Unit timings
+        run: npx vitest run --project performance
+      - run: npx playwright install --with-deps chromium
+      - name: Browser timings
+        run: npx playwright test --project performance --no-deps
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -36,6 +94,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
