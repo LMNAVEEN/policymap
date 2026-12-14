@@ -35,3 +35,19 @@ export function folder(name: string): StarterFolder {
   if (!found) throw new Error(`No starter pack folder ${name}`);
   return found;
 }
+
+/** The MFA starter pack plus copies of its base policy under new ids, past 10,000 lines. */
+export function tenThousandLines(): InputFile[] {
+  const source = folder('SocialAndLocalAccountsWithMfa').files;
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+  const files = [...source];
+  let lines = source.reduce((n, f) => n + decoder.decode(f.bytes).split('\n').length, 0);
+  const baseText = decoder.decode(source.find((f) => f.path === 'TrustFrameworkBase.xml')!.bytes);
+  for (let i = 0; lines < 10_000; i++) {
+    const text = baseText.replace('PolicyId="B2C_1A_TrustFrameworkBase"', `PolicyId="B2C_1A_Copy${i}"`);
+    files.push({ path: `Copy${i}.xml`, bytes: new TextEncoder().encode(text) });
+    lines += text.split('\n').length;
+  }
+  if (lines < 10_000) throw new Error('Not enough lines');
+  return files;
+}

@@ -2,15 +2,9 @@ import { validateXML } from 'xmllint-wasm';
 import { encodeText } from '../../xml';
 import type { WorkspaceFile } from '../../policy';
 import type { Issue } from '../types';
-import rawSchema from '../../schema/TrustFrameworkPolicy_0.3.0.0.xsd?raw';
+import { B2C_SCHEMA } from '../../schema/xsd';
 
-/**
- * Microsoft's schema writes patterns the .NET way, `^...$`. XSD patterns always match the
- * whole value and have no anchors, so a standard validator reads `^` and `$` as literal
- * characters and rejects every valid value. Removing them keeps the intended meaning.
- * The schema file itself stays exactly as published.
- */
-export const B2C_SCHEMA = rawSchema.replace(/(<xs:pattern value=")\^([^"]*)\$"/g, '$1$2"');
+export { B2C_SCHEMA };
 
 /**
  * Validates files against the B2C policy schema (libxml2, compiled to WebAssembly).

@@ -1,0 +1,11 @@
+export { PolicyEditor } from './editor';
+export type { CheckedFix, EditResult, HistoryState, Preview } from './editor';
+export { CommandError, ID_ATTRIBUTE, planCommand } from './commands';
+export type { Command, RawEdit } from './commands';
+export { diffText } from './diff';
+export type { DiffLine, FileDiff } from './diff';
+export { dependentsOf, edgeId, impactOf, isStructural, issueDelta, issueId } from './impact';
+export type { GraphLike, Impact } from './impact';
+export { closestIds, distance, proposeFixes } from './fixes';
+export { REFERENCE_SHAPE } from './templates';
+export type { AddableKind, ReferenceRelation } from './templates';

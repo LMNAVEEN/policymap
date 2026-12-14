@@ -1,20 +1,31 @@
-import { Handle, Position } from '@xyflow/react';
+import { Handle, NodeToolbar, Position } from '@xyflow/react';
 import type { Node, NodeProps } from '@xyflow/react';
 import { motion } from 'motion/react';
 import { memo } from 'react';
 import { KIND_LABEL } from '../views/text';
 import type { ViewNode } from '../views/types';
 import { useMap } from '../state/store';
+import { GuideCard } from '../edit/GuideCard';
 
-export type CardData = { card: ViewNode; direction: 'DOWN' | 'RIGHT'; selected: boolean; dimmed: boolean };
+export type CardData = {
+  card: ViewNode;
+  direction: 'DOWN' | 'RIGHT';
+  selected: boolean;
+  dimmed: boolean;
+  /** Part of what the last edit broke: the broken item itself, or something that depends on it. */
+  impact?: 'broken' | 'path';
+  /** The guide card opens beside this card. */
+  guide?: boolean;
+};
 export type CardFlowNode = Node<CardData, 'card'>;
 
 /** One item on the map: what it is, its name, a few rows of detail, and its problems. */
 export const CardNode = memo(function CardNode({ data }: NodeProps<CardFlowNode>) {
-  const { card, direction, selected, dimmed } = data;
+  const { card, direction, selected, dimmed, impact, guide } = data;
   const select = useMap((s) => s.select);
+  const guideEdit = useMap((s) => (guide ? s.guide?.edit : undefined));
   const state = card.issues.error ? 'has-error' : card.issues.warning ? 'has-warning' : '';
-  const classes = ['card', state, card.missing && 'missing', card.focus && 'focus', selected && 'selected', dimmed && 'dimmed'];
+  const classes = ['card', state, card.missing && 'missing', card.focus && 'focus', selected && 'selected', dimmed && 'dimmed', impact && `impact ${impact}`];
   const [target, source] = direction === 'DOWN' ? [Position.Top, Position.Bottom] : [Position.Left, Position.Right];
 
   return (
@@ -27,7 +38,13 @@ export const CardNode = memo(function CardNode({ data }: NodeProps<CardFlowNode>
       data-testid="card"
       data-key={card.key}
       data-state={state || 'ok'}
+      data-impact={impact}
     >
+      {guideEdit && (
+        <NodeToolbar isVisible position={direction === 'DOWN' ? Position.Right : Position.Bottom} align="start" offset={16}>
+          <GuideCard edit={guideEdit} />
+        </NodeToolbar>
+      )}
       <Handle type="target" position={target} className="handle" isConnectable={false} />
       <div className="card-kind">
         <span>{card.missing ? 'Missing' : KIND_LABEL[card.kind]}</span>

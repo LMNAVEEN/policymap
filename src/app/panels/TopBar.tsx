@@ -1,4 +1,5 @@
 import { countBySeverity } from '../../core/validate/sort';
+import { download } from '../edit/download';
 import { useMap } from '../state/store';
 import { viewLabel } from '../views/trail';
 
@@ -8,8 +9,11 @@ export function TopBar({ onLoadFiles }: { onLoadFiles: () => void }) {
   const schemaPending = useMap((s) => s.schemaPending);
   const issuesOpen = useMap((s) => s.issuesOpen);
   const reducedMotion = useMap((s) => s.reducedMotion);
-  const { goTo, setSearchOpen, setIssuesOpen, setReducedMotion } = useMap.getState();
+  const history = useMap((s) => s.history);
+  const editing = useMap((s) => s.editing);
+  const { goTo, setSearchOpen, setIssuesOpen, setReducedMotion, undo, redo, exportFiles, notify } = useMap.getState();
   const counts = countBySeverity(model.issues);
+  const modified = model.snapshot.files.filter((f) => f.modified).length;
 
   return (
     <header className="topbar">
@@ -27,6 +31,24 @@ export function TopBar({ onLoadFiles }: { onLoadFiles: () => void }) {
         })}
       </nav>
       <div className="topbar-actions">
+        <div className="history" role="group" aria-label="History">
+          <button disabled={!history.undo || editing} onClick={undo} title={history.undo ? `Undo: ${history.undo} (Ctrl+Z)` : 'Nothing to undo'} data-testid="undo">
+            Undo
+          </button>
+          <button disabled={!history.redo || editing} onClick={redo} title={history.redo ? `Redo: ${history.redo} (Ctrl+Y)` : 'Nothing to redo'} data-testid="redo">
+            Redo
+          </button>
+        </div>
+        <button
+          disabled={modified === 0}
+          data-testid="download"
+          title={modified ? 'Save the changed files, in their original encoding' : 'No file has changed'}
+          onClick={() =>
+            exportFiles(false).then(download, (e: Error) => notify(e.message, 'error'))
+          }
+        >
+          Download{modified > 0 && <span className="count info">{modified}</span>}
+        </button>
         <button className="search-button" onClick={() => setSearchOpen(true)} title="Search (Ctrl+K)">
           Search <kbd>Ctrl K</kbd>
         </button>

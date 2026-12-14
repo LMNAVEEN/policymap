@@ -1,5 +1,6 @@
 import { MotionConfig } from 'motion/react';
 import { useEffect, useRef } from 'react';
+import { Dialogs, NoticeToast } from './edit/Dialogs';
 import { MapView } from './map/MapView';
 import { DetailPanel } from './panels/DetailPanel';
 import { IssuesPanel } from './panels/IssuesPanel';
@@ -19,7 +20,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       {hasModel && status !== 'failed' ? (
-        <div className="shell">
+        <div className="shell" data-reduced-motion={reducedMotion}>
           <TopBar onLoadFiles={() => fileInput.current?.click()} />
           <div className="workspace">
             <div className="map" data-testid="map">
@@ -30,6 +31,8 @@ export function App() {
           <IssuesPanel />
           <footer className="limit">These checks cannot prove a policy runs. Test in a B2C tenant before release.</footer>
           <SearchPalette />
+          <Dialogs />
+          <NoticeToast />
           <input
             ref={fileInput}
             type="file"
@@ -52,20 +55,32 @@ export function App() {
   );
 }
 
-/** Ctrl+K or / to search, Escape to close or deselect, Enter to open, Backspace to go up a level. */
+/**
+ * Ctrl+K or / to search, Escape to close or deselect, Enter to open, Backspace to go up a level,
+ * Ctrl+Z to undo, Ctrl+Y or Ctrl+Shift+Z to redo.
+ */
 function useKeyboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = useMap.getState();
       if (!s.model) return;
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
+      if (s.dialog) return; // dialogs handle their own keys
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !typing && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
+        e.preventDefault();
+        if (e.key === 'y' || e.shiftKey) s.redo();
+        else s.undo();
+        return;
+      }
       if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) {
         e.preventDefault();
         s.setSearchOpen(true);
       } else if (typing || s.searchOpen) {
         return;
       } else if (e.key === 'Escape') {
-        s.select(undefined);
+        if (s.guide) s.closeGuide();
+        else s.select(undefined);
       } else if (e.key === 'Enter' && s.selected) {
         const node = s.model.nodes.get(s.selected);
         const view = node && drillFor(node);

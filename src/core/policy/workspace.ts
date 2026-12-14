@@ -32,8 +32,21 @@ export interface Workspace {
 
 export function loadFile(input: InputFile): WorkspaceFile {
   const { text, encoding } = decodeBytes(input.bytes);
+  return loadText(input.path, text, encoding);
+}
+
+/** Parses a file's text, as after an edit. */
+export function loadText(path: string, text: string, encoding: TextEncodingName): WorkspaceFile {
   const doc = parseXml(text);
-  return { path: input.path, encoding, doc, lines: new LineIndex(text), policy: extractPolicy(doc) };
+  return { path, encoding, doc, lines: new LineIndex(text), policy: extractPolicy(doc) };
+}
+
+/** Builds the dependency graph over already parsed files. */
+export function buildWorkspace(files: WorkspaceFile[], unreadable: UnreadableFile[] = []): Workspace {
+  const graph = buildGraph(
+    files.flatMap((f) => (f.policy ? [{ path: f.path, doc: f.doc, lines: f.lines, policy: f.policy }] : [])),
+  );
+  return { files, unreadable, graph };
 }
 
 /** Parses every file and builds one dependency graph across them. */
@@ -48,10 +61,7 @@ export function loadWorkspace(inputs: InputFile[]): Workspace {
       unreadable.push({ path: input.path, error: e.message });
     }
   }
-  const graph = buildGraph(
-    files.flatMap((f) => (f.policy ? [{ path: f.path, doc: f.doc, lines: f.lines, policy: f.policy }] : [])),
-  );
-  return { files, unreadable, graph };
+  return buildWorkspace(files, unreadable);
 }
 
 /** The file's bytes as they would be saved, in its original encoding. */

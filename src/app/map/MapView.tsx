@@ -1,6 +1,7 @@
 import { Background, Controls, MarkerType, Panel, ReactFlow, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import type { NodeMouseHandler } from '@xyflow/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { GuideCard } from '../edit/GuideCard';
 import { currentView, useMap } from '../state/store';
 import { buildView } from '../views/buildView';
 import type { View } from '../views/types';
@@ -59,6 +60,7 @@ function Flow() {
   const selected = useMap((s) => s.selected);
   const centerRequest = useMap((s) => s.centerRequest);
   const reducedMotion = useMap((s) => s.reducedMotion);
+  const guide = useMap((s) => s.guide);
   const { select, drill } = useMap.getState();
   const flow = useReactFlow();
 
@@ -85,9 +87,37 @@ function Flow() {
     };
   }, [view]);
 
+  // What the last edit broke: the broken items, and everything along the path to the journeys.
+  const impact = useMemo(() => {
+    if (!guide) return undefined;
+    const broken = new Set(guide.edit.added.filter((i) => i.severity === 'error').flatMap((i) => i.nodes));
+    return { broken, path: new Set(guide.edit.impact.nodes) };
+  }, [guide]);
+  const impactOf = (key: string) => {
+    if (!impact) return undefined;
+    const k = key.startsWith('missing:') ? key.slice('missing:'.length) : key;
+    return impact.broken.has(k) ? ('broken' as const) : impact.path.has(k) ? ('path' as const) : undefined;
+  };
+  // The guide opens beside the edited item if it is on screen, else beside the first broken item that is.
+  const guideAt = useMemo(() => {
+    if (!guide || !laidOut) return undefined;
+    const ids = new Set(laidOut.nodes.map((n) => n.id));
+    if (ids.has(guide.anchor)) return guide.anchor;
+    return guide.edit.impact.nodes.find((k) => ids.has(k)) ?? laidOut.nodes.find((n) => n.id.startsWith('missing:') && impactOf(n.id))?.id;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide, laidOut]);
+
   const nodes = useMemo(
-    () => laidOut?.nodes.map((n) => (n.id === selected ? { ...n, data: { ...n.data, selected: true } } : n)) ?? [],
-    [laidOut, selected],
+    () =>
+      laidOut?.nodes.map((n) => {
+        const isSelected = n.id === selected;
+        const nodeImpact = impactOf(n.id);
+        const hasGuide = n.id === guideAt;
+        if (!isSelected && !nodeImpact && !hasGuide) return n;
+        return { ...n, zIndex: hasGuide ? 10 : undefined, data: { ...n.data, selected: isSelected, impact: nodeImpact, guide: hasGuide } };
+      }) ?? [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [laidOut, selected, impact, guideAt],
   );
 
   const edges = useMemo<LabeledFlowEdge[]>(() => {
@@ -100,7 +130,8 @@ function Flow() {
     }
     return viewEdges.map((e) => {
       const touchesSelected = selected !== undefined && (e.from === selected || e.to === selected);
-      const color = e.broken ? COLORS.error : touchesSelected ? COLORS.accent : COLORS.edge;
+      const onPath = !!impactOf(e.from) && !!impactOf(e.to);
+      const color = e.broken || onPath ? COLORS.error : touchesSelected ? COLORS.accent : COLORS.edge;
       // Put the label at the end no other edge shares.
       const labelAt: LabelAt = into.get(e.to) === 1 ? 'target' : outOf.get(e.from) === 1 ? 'source' : 'middle';
       return {
@@ -109,12 +140,14 @@ function Flow() {
         target: e.to,
         type: 'labeled',
         label: e.label,
-        data: { labelAt, broken: !!e.broken },
-        style: { stroke: color, strokeWidth: touchesSelected ? 2 : 1.4, strokeDasharray: e.dashed || e.broken ? '5 4' : undefined },
+        data: { labelAt, broken: !!e.broken || onPath },
+        animated: onPath && !reducedMotion,
+        style: { stroke: color, strokeWidth: touchesSelected || onPath ? 2 : 1.4, strokeDasharray: e.dashed || e.broken ? '5 4' : undefined },
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
       };
     });
-  }, [laidOut, selected]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [laidOut, selected, impact, reducedMotion]);
 
   // Move the camera once the new cards are on screen: to a requested node, or to fit the view.
   // Only when the view (or the loaded files) change, so a schema result arriving later
@@ -140,6 +173,18 @@ function Flow() {
     return () => cancelAnimationFrame(frame);
   }, [laidOut, centerRequest, reducedMotion, flow, loadId]);
 
+  // When a guide opens, bring its card near the top left so the card and the guide beside it both fit.
+  const lastGuide = useRef<unknown>(undefined);
+  useEffect(() => {
+    // Wait for the layout of the edited model; the previous one has the old positions.
+    if (!guide || !guideAt || !laidOut || laidOut.view !== view || lastGuide.current === guide) return;
+    lastGuide.current = guide;
+    const target = laidOut.nodes.find((n) => n.id === guideAt);
+    if (!target) return;
+    const zoom = 1;
+    flow.setViewport({ x: 3 * PAD - target.position.x * zoom, y: 2 * PAD - target.position.y * zoom, zoom }, { duration: reducedMotion ? 0 : 450 });
+  }, [guide, guideAt, laidOut, view, flow, reducedMotion]);
+
   const onNodeClick: NodeMouseHandler<CardFlowNode> = (_, node) => select(node.id);
   const onNodeDoubleClick: NodeMouseHandler<CardFlowNode> = (_, node) => {
     if (node.data.card.drill) drill(node.data.card.drill);
@@ -163,6 +208,11 @@ function Flow() {
     >
       <Background gap={24} size={1} color="#2c313a" />
       <Controls showInteractive={false} />
+      {guide && laidOut && !guideAt && (
+        <Panel position="top-right" className="guide-panel">
+          <GuideCard edit={guide.edit} />
+        </Panel>
+      )}
       {view.hidden > 0 && (
         <Panel position="top-left" className="hidden-note">
           {view.hidden} more items not shown. Open an item to see its part of the map.

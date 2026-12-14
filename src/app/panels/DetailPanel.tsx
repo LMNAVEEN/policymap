@@ -1,7 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import type { EdgeKind, Fragment, GraphEdge } from '../../core/policy';
+import { REFERENCE_SHAPE } from '../../core/edit/shapes';
 import type { Issue } from '../../core/validate';
+import { EditSection } from '../edit/EditSection';
 import type { ModelIndex } from '../model/ModelIndex';
 import { useMap } from '../state/store';
 import { drillFor } from '../views/buildView';
@@ -101,6 +103,8 @@ function Details({ nodeKey }: { nodeKey: string }) {
         </section>
       )}
 
+      <EditSection node={node} />
+
       <EdgeGroups title="Uses" edges={model.edgesFrom(node.key)} model={model} direction="out" />
       <EdgeGroups title="Used by" edges={model.edgesTo(node.key)} model={model} direction="in" />
       <SourceView fragments={node.fragments} model={model} />
@@ -125,6 +129,8 @@ function MissingDetails({ model, targetKey }: { model: ModelIndex; targetKey: st
 
 function EdgeGroups({ title, edges, model, direction }: { title: string; edges: GraphEdge[]; model: ModelIndex; direction: 'in' | 'out' }) {
   const jumpTo = useMap((s) => s.jumpTo);
+  const run = useMap((s) => s.run);
+  const editing = useMap((s) => s.editing);
   const groups = new Map<EdgeKind, GraphEdge[]>();
   for (const e of edges) {
     if (HIDDEN_IN_LISTS.has(e.kind)) continue;
@@ -153,6 +159,17 @@ function EdgeGroups({ title, edges, model, direction }: { title: string; edges: 
                     <button className="link" onClick={() => jumpTo(key)}>{text}</button>
                   )}
                   {e.defaultValue !== undefined && <span className="muted"> default {e.defaultValue}</span>}
+                  {direction === 'out' && e.at && e.kind in REFERENCE_SHAPE && (
+                    <button
+                      className="icon remove"
+                      title="Remove this reference"
+                      aria-label={`Remove ${e.targetId}`}
+                      disabled={editing}
+                      onClick={() => run({ type: 'removeReference', file: e.at!.file, start: e.at!.start })}
+                    >
+                      ×
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -164,7 +181,7 @@ function EdgeGroups({ title, edges, model, direction }: { title: string; edges: 
   );
 }
 
-function describeRef(model: ModelIndex, key: string): string {
+export function describeRef(model: ModelIndex, key: string): string {
   const n = model.nodes.get(key)!;
   if (n.kind === 'step' || n.kind === 'claimsExchange' || n.kind === 'precondition') {
     const journey = model.journeyOf(key);
