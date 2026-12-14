@@ -5,7 +5,11 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   test: {
-    include: ['tests/**/*.test.ts'],
     environment: 'node',
+    projects: [
+      { extends: true, test: { name: 'unit', include: ['tests/**/*.test.ts'], exclude: ['tests/performance.test.ts'] } },
+      // Timings run after the rest, so other test files working in parallel do not slow them down.
+      { extends: true, test: { name: 'performance', include: ['tests/performance.test.ts'], sequence: { groupOrder: 1 } } },
+    ],
   },
 });

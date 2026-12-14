@@ -1,6 +1,6 @@
 import { countBySeverity } from '../../core/validate/sort';
 import { download } from '../edit/download';
-import { useMap } from '../state/store';
+import { canUse3d, useMap } from '../state/store';
 import { viewLabel } from '../views/trail';
 
 export function TopBar({ onLoadFiles }: { onLoadFiles: () => void }) {
@@ -12,13 +12,36 @@ export function TopBar({ onLoadFiles }: { onLoadFiles: () => void }) {
   const history = useMap((s) => s.history);
   const ai = useMap((s) => s.aiSettings);
   const editing = useMap((s) => s.editing);
-  const { goTo, setSearchOpen, setIssuesOpen, setReducedMotion, undo, redo, exportFiles, notify, setDialog } = useMap.getState();
+  const mode = useMap((s) => s.mode);
+  const { goTo, setSearchOpen, setIssuesOpen, setReducedMotion, undo, redo, exportFiles, notify, setDialog, setMode } = useMap.getState();
+  const webgl = canUse3d();
   const counts = countBySeverity(model.issues);
   const modified = model.snapshot.files.filter((f) => f.modified).length;
 
   return (
     <header className="topbar">
       <span className="brand">PolicyMap</span>
+      <div className="modes" role="group" aria-label="View">
+        <button className={mode === '2d' ? 'active' : ''} aria-pressed={mode === '2d'} onClick={() => setMode('2d')} data-testid="mode-2d" title="The 2D map: read and edit">
+          2D
+        </button>
+        <button
+          className={mode === '3d' ? 'active' : ''}
+          aria-pressed={mode === '3d'}
+          disabled={!webgl}
+          onClick={() => setMode('3d')}
+          data-testid="mode-3d"
+          title={webgl ? 'The 3D overview: policies and journeys in space' : 'The 3D overview needs WebGL, which this browser does not offer. The 2D map shows everything.'}
+        >
+          3D
+        </button>
+      </div>
+      {mode === '3d' ? (
+        <div className="crumbs overview-crumb">
+          <span className="crumb-level">3D overview</span>
+          <span className="crumb-label">Policies and journeys</span>
+        </div>
+      ) : (
       <nav className="crumbs" aria-label="Zoom levels">
         {trail.map((state, i) => {
           const { level, label } = viewLabel(state, model);
@@ -31,6 +54,7 @@ export function TopBar({ onLoadFiles }: { onLoadFiles: () => void }) {
           );
         })}
       </nav>
+      )}
       <div className="topbar-actions">
         <div className="history" role="group" aria-label="History">
           <button disabled={!history.undo || editing} onClick={undo} title={history.undo ? `Undo: ${history.undo} (Ctrl+Z)` : 'Nothing to undo'} data-testid="undo">

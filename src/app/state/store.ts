@@ -39,6 +39,9 @@ export interface Guide {
   edit?: string;
 }
 
+/** The 2D editor, where all editing happens, or the 3D overview of policies and journeys. */
+export type ViewMode = '2d' | '3d';
+
 export interface Notice {
   text: string;
   tone: 'error' | 'info';
@@ -61,6 +64,7 @@ interface MapState {
   searchOpen: boolean;
   issuesOpen: boolean;
   reducedMotion: boolean;
+  mode: ViewMode;
   /** Labels of the change undo and redo would reverse or repeat. */
   history: HistoryState;
   /** An edit was sent and its result has not come back yet. */
@@ -107,10 +111,14 @@ interface MapState {
   setSearchOpen(open: boolean): void;
   setIssuesOpen(open: boolean): void;
   setReducedMotion(on: boolean): void;
+  setMode(mode: ViewMode): void;
+  /** Leaves the 3D overview for the 2D editor, showing a node there. */
+  editIn2d(key?: string): void;
 }
 
 const ROOT: ViewState = { level: 'policies' };
 const MOTION_KEY = 'policymap.reducedMotion';
+const MODE_KEY = 'policymap.view';
 
 let worker: Worker | undefined;
 let revision = 0;
@@ -207,6 +215,7 @@ export const useMap = create<MapState>((set, get) => {
     searchOpen: false,
     issuesOpen: false,
     reducedMotion: readMotionSetting(),
+    mode: readMode(),
     aiSettings: readAiSettings(),
     aiConsent: [],
     history: {},
@@ -345,6 +354,18 @@ export const useMap = create<MapState>((set, get) => {
       }
       set({ reducedMotion: on });
     },
+    setMode(mode) {
+      try {
+        localStorage.setItem(MODE_KEY, mode);
+      } catch {
+        // kept for this visit only
+      }
+      set({ mode });
+    },
+    editIn2d(key) {
+      if (key && get().model?.nodes.has(key)) get().jumpTo(key);
+      get().setMode('2d');
+    },
   };
 });
 
@@ -361,6 +382,29 @@ function readAiSettings(): ModelSettings {
     // ignore
   }
   return DEFAULT_SETTINGS;
+}
+
+function readMode(): ViewMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === '3d' && canUse3d() ? '3d' : '2d';
+  } catch {
+    return '2d';
+  }
+}
+
+let webgl: boolean | undefined;
+
+/** The 3D overview needs WebGL; without it the 2D map is the only view. */
+export function canUse3d(): boolean {
+  if (webgl === undefined) {
+    try {
+      const canvas = document.createElement('canvas');
+      webgl = !!(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
+    } catch {
+      webgl = false;
+    }
+  }
+  return webgl;
 }
 
 function readMotionSetting(): boolean {

@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { card, load, starterFiles } from './helpers';
-import type { Upload } from './helpers';
+import { card, load, starterFiles, tenThousandLines } from './helpers';
 
 test('loads the starter pack and drills from policies down to claims', async ({ page }) => {
   await load(page, starterFiles('LocalAccounts'));
@@ -83,20 +82,7 @@ test('a clean starter pack passes the schema check in the browser', async ({ pag
   await expect(page.locator('.count.error')).toHaveText('0');
 });
 
-/** The MFA starter pack plus copies of its base policy under new ids, past 10,000 lines. */
-function tenThousandLines(): Upload[] {
-  const files = starterFiles('SocialAndLocalAccountsWithMfa');
-  const base = files.find((f) => f.name === 'TrustFrameworkBase.xml')!.buffer.toString('utf8');
-  let lines = files.reduce((n, f) => n + f.buffer.toString('utf8').split('\n').length, 0);
-  for (let i = 0; lines < 10_000; i++) {
-    const text = base.replace('PolicyId="B2C_1A_TrustFrameworkBase"', `PolicyId="B2C_1A_Copy${i}"`);
-    files.push({ name: `Copy${i}.xml`, mimeType: 'text/xml', buffer: Buffer.from(text) });
-    lines += text.split('\n').length;
-  }
-  return files;
-}
-
-test('10,000 lines load and draw in under 2 seconds', async ({ page }) => {
+test('10,000 lines load and draw in under 2 seconds @perf', async ({ page }) => {
   const files = tenThousandLines();
   const lines = files.reduce((n, f) => n + f.buffer.toString('utf8').split('\n').length, 0);
   await page.goto('/');
@@ -113,7 +99,7 @@ test('10,000 lines load and draw in under 2 seconds', async ({ page }) => {
   expect(ms).toBeLessThan(2000);
 });
 
-test('panning the fullest view of 10,000 lines stays at 60 frames a second', async ({ page }) => {
+test('panning the fullest view of 10,000 lines stays at 60 frames a second @perf', async ({ page }) => {
   // "All journeys" of the 10,000-line workspace is the fullest view it has (about 30 cards).
   await load(page, tenThousandLines());
   await page.keyboard.press('Control+k');

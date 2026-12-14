@@ -62,7 +62,8 @@ export function DetailPanel() {
 
 function Details({ nodeKey }: { nodeKey: string }) {
   const model = useMap((s) => s.model)!;
-  const { select, drill } = useMap.getState();
+  const { select, drill, editIn2d } = useMap.getState();
+  const mode = useMap((s) => s.mode);
 
   if (nodeKey.startsWith('missing:')) return <MissingDetails model={model} targetKey={nodeKey.slice('missing:'.length)} />;
   const node = model.nodes.get(nodeKey);
@@ -77,7 +78,11 @@ function Details({ nodeKey }: { nodeKey: string }) {
         <h2 className="details-title">{nodeTitle(node)}</h2>
         {node.label && node.label !== node.id && node.kind !== 'step' && <div className="details-sub">{node.label}</div>}
         <div className="details-actions">
-          {drillTo && <button onClick={() => drill(drillTo)}>Open</button>}
+          {mode === '3d' ? (
+            <button onClick={() => editIn2d(node.key)} data-testid="details-edit-2d">Edit in 2D</button>
+          ) : (
+            drillTo && <button onClick={() => drill(drillTo)}>Open</button>
+          )}
           <button onClick={() => select(undefined)} aria-label="Close details">Close</button>
         </div>
       </div>
@@ -103,7 +108,14 @@ function Details({ nodeKey }: { nodeKey: string }) {
         </section>
       )}
 
-      <EditSection node={node} />
+      {mode === '2d' ? (
+        <EditSection node={node} />
+      ) : (
+        <section>
+          <h3>Edit</h3>
+          <p className="muted small-text">All editing happens in the 2D map, where every change is checked and can be undone.</p>
+        </section>
+      )}
 
       <EdgeGroups title="Uses" edges={model.edgesFrom(node.key)} model={model} direction="out" />
       <EdgeGroups title="Used by" edges={model.edgesTo(node.key)} model={model} direction="in" />
@@ -131,6 +143,7 @@ function EdgeGroups({ title, edges, model, direction }: { title: string; edges: 
   const jumpTo = useMap((s) => s.jumpTo);
   const run = useMap((s) => s.run);
   const editing = useMap((s) => s.editing);
+  const canEdit = useMap((s) => s.mode === '2d');
   const groups = new Map<EdgeKind, GraphEdge[]>();
   for (const e of edges) {
     if (HIDDEN_IN_LISTS.has(e.kind)) continue;
@@ -159,7 +172,7 @@ function EdgeGroups({ title, edges, model, direction }: { title: string; edges: 
                     <button className="link" onClick={() => jumpTo(key)}>{text}</button>
                   )}
                   {e.defaultValue !== undefined && <span className="muted"> default {e.defaultValue}</span>}
-                  {direction === 'out' && e.at && e.kind in REFERENCE_SHAPE && (
+                  {canEdit && direction === 'out' && e.at && e.kind in REFERENCE_SHAPE && (
                     <button
                       className="icon remove"
                       title="Remove this reference"

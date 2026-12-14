@@ -10,6 +10,7 @@ import { KIND_LABEL, nodeTitle } from '../views/text';
 import { presetsOf } from '../../core/journey/simulate';
 import { journeyReport, problemsReport } from '../../core/report';
 import { currentView } from '../state/store';
+import { captureOverview } from '../overview/capture';
 import { viewLabel } from '../views/trail';
 import { DiffView } from './DiffView';
 import { download, downloadBlob } from './download';
@@ -316,6 +317,20 @@ function ExportDialog() {
   };
 
   const picture = async () => {
+    if (useMap.getState().mode === '3d') {
+      setBusy(true);
+      try {
+        const blob = await captureOverview();
+        if (!blob) throw new Error('The 3D view is not ready for a picture yet.');
+        downloadBlob('overview-3d.png', blob);
+        setDialog(undefined);
+      } catch (e) {
+        notify(e instanceof Error ? e.message : String(e), 'error');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const el = document.querySelector<HTMLElement>('.react-flow');
     if (!el) return;
     setBusy(true);

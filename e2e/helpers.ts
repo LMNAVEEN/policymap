@@ -33,3 +33,16 @@ export async function load(page: Page, files: Upload[]) {
 }
 
 export const card = (page: Page, key: string) => page.locator(`[data-testid="card"][data-key="${key}"]`);
+
+/** The MFA starter pack plus copies of its base policy under new ids, past 10,000 lines. */
+export function tenThousandLines(): Upload[] {
+  const files = starterFiles('SocialAndLocalAccountsWithMfa');
+  const base = files.find((f) => f.name === 'TrustFrameworkBase.xml')!.buffer.toString('utf8');
+  let lines = files.reduce((n, f) => n + f.buffer.toString('utf8').split('\n').length, 0);
+  for (let i = 0; lines < 10_000; i++) {
+    const text = base.replace('PolicyId="B2C_1A_TrustFrameworkBase"', `PolicyId="B2C_1A_Copy${i}"`);
+    files.push({ name: `Copy${i}.xml`, mimeType: 'text/xml', buffer: Buffer.from(text) });
+    lines += text.split('\n').length;
+  }
+  return files;
+}

@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { InputFile } from '../../core/policy';
 import { presetsOf } from '../../core/journey/simulate';
-import { useMap } from '../state/store';
+import { canUse3d, useMap } from '../state/store';
 
 /** The demo policies, bundled as files so they load byte for byte like the user's own. */
 const DEMO_URLS = import.meta.glob('../../demo/starter-pack/*.xml', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
@@ -18,6 +18,7 @@ export async function demoFiles(): Promise<InputFile[]> {
 
 export async function startDemo() {
   const s = useMap.getState();
+  s.setMode('2d');
   s.load(await demoFiles());
   s.setTour(0);
 }
@@ -71,6 +72,8 @@ interface TourStep {
   text: string;
   /** What to point at on screen. */
   target?: string;
+  /** The view the step is shown in; 2D unless it says otherwise. */
+  mode?: '3d';
   /** Brings the app into the state this step talks about. Safe to run again. */
   enter?: () => Promise<void> | void;
 }
@@ -127,9 +130,16 @@ const STEPS: TourStep[] = [
     },
   },
   {
+    title: 'The same break, in 3D',
+    text: 'The 3D overview shows policies and journeys in space. The red pulse runs from the broken step out to every journey and policy that depends on it. Drag to turn it, scroll to zoom, click to fly to an item. Editing stays in the 2D map.',
+    target: '[data-testid="overview"]',
+    mode: '3d',
+  },
+  {
     title: 'A fix, checked before you apply it',
     text: 'The fix is written by code, tried on a copy and checked again, and shown as a diff with the error count before and after. Press Apply in the card, or Next to apply it now. Every change can be undone with Ctrl+Z.',
     target: '[data-testid="apply-fix"]',
+    enter: () => useMap.getState().jumpTo(`step:${JOURNEY}#5`),
   },
   {
     title: 'Export, and ask a local AI',
@@ -151,17 +161,21 @@ export function Tour() {
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [busy, setBusy] = useState(false);
   const entered = useRef<number | undefined>(undefined);
-  const step = index === undefined ? undefined : STEPS[index];
+  // The 3D step needs WebGL; without it the demo skips it.
+  const steps = useMemo(() => STEPS.filter((s) => s.mode !== '3d' || canUse3d()), []);
+  const step = index === undefined ? undefined : steps[index];
 
   // Run the step's action once when it opens.
   useEffect(() => {
     if (index === undefined || entered.current === index) return;
     entered.current = index;
-    const enter = STEPS[index]?.enter;
+    const next = steps[index];
+    if (next && (next.mode ?? '2d') !== useMap.getState().mode) useMap.getState().setMode(next.mode ?? '2d');
+    const enter = next?.enter;
     if (!enter) return;
     setBusy(true);
     Promise.resolve(enter()).finally(() => setBusy(false));
-  }, [index]);
+  }, [index, steps]);
 
   // Follow the target as the map moves and panels open.
   useEffect(() => {
@@ -180,7 +194,7 @@ export function Tour() {
   }, [index, setTour]);
 
   if (index === undefined || !step) return null;
-  const last = index === STEPS.length - 1;
+  const last = index === steps.length - 1;
   const go = (to: number) => setTour(to);
 
   return (
@@ -206,7 +220,7 @@ export function Tour() {
           transition={{ duration: 0.18 }}
         >
           <div className="tour-count">
-            Guided demo · {index + 1} of {STEPS.length}
+            Guided demo · {index + 1} of {steps.length}
           </div>
           <h3 data-testid="tour-title">{step.title}</h3>
           <p>{step.text}</p>

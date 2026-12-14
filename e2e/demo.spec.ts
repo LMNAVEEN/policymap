@@ -70,8 +70,18 @@ test('the guided demo walks through the map, a simulation, a breaking edit and i
   await expect(guide).toContainText('broke');
   await expect(page.locator('.issue-toggle .count.error')).not.toHaveText('0');
 
+  // The same break in 3D: a red pulse from the broken step to what depends on it.
+  await next.click();
+  await expect(tour).toContainText('The same break, in 3D');
+  await expect(page.getByTestId('overview')).toHaveAttribute('data-ready', 'true', { timeout: 15_000 });
+  expect(Number(await page.getByTestId('overview').getAttribute('data-pulse'))).toBeGreaterThan(0);
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: 'test-results/demo-3d.png' });
+
+  // Back in 2D for the fix.
   await next.click();
   await expect(tour).toContainText('checked before you apply it');
+  await expect(page.getByTestId('map')).toBeVisible();
   await page.waitForTimeout(800); // let the outline and card settle for the picture
   await page.screenshot({ path: 'test-results/demo-guide.png' });
 

@@ -51,7 +51,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--muted); border: 1px solid
 
 /* Shell */
 .shell { height: 100%; display: grid; grid-template-rows: auto 1fr auto; position: relative; }
-.topbar { display: flex; align-items: center; gap: 16px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--surface); min-width: 0; }
+.topbar { display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--surface); min-width: 0; }
 .brand { font-weight: 600; letter-spacing: -0.01em; }
 .crumbs { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; }
 .crumb { display: flex; flex-direction: column; align-items: flex-start; background: none; border: none; padding: 2px 10px; border-radius: 6px; line-height: 1.2; white-space: nowrap; }
@@ -323,3 +323,37 @@ button.link.small, .small { font-size: 12px; }
 .tour-actions .spacer { flex: 1; }
 .tour-credit { font-size: 11px; color: var(--faint) !important; margin: 10px 0 0 !important; }
 .tour-spot { position: fixed; border: 2px solid var(--accent); border-radius: 10px; pointer-events: none; z-index: 29; box-shadow: 0 0 0 4px var(--accent-soft); }
+
+/* 2D / 3D switch */
+.modes { display: flex; }
+.modes button { padding: 5px 10px; }
+.modes button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.modes button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: none; }
+.modes button.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.overview-crumb { flex-direction: column; align-items: flex-start; gap: 0; padding: 0 8px; }
+.small-text { font-size: 12px; margin: 0; }
+
+/* 3D overview */
+.overview { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
+.ov-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+.ov-list { position: absolute; top: 12px; left: 12px; width: 240px; max-height: calc(100% - 24px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 13px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); display: grid; gap: 4px; }
+.ov-list h3 { margin: 6px 0 0; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.ov-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.ov-hint { color: var(--muted); font-size: 12px; }
+.ov-item { width: 100%; display: flex; align-items: center; gap: 8px; text-align: left; background: none; border: 1px solid transparent; padding: 3px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-item:hover { background: var(--surface-2); border-color: transparent; }
+.ov-item.current { background: var(--accent-soft); border-color: var(--accent); }
+.ov-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); display: inline-block; }
+.ov-dot.error { background: var(--error); }
+.ov-dot.warning { background: var(--warning); }
+.ov-dot.current { background: var(--accent); }
+.ov-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; color: var(--muted); font-size: 12px; }
+.ov-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.ov-edit { margin-top: 8px; }
+.ov-guide { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(520px, calc(100% - 300px)); background: var(--surface); border: 1px solid var(--error); border-radius: 10px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); }
+.ov-guide h3 { margin: 0 0 6px; font-size: 14px; }
+.ov-guide p { margin: 0 0 10px; color: var(--muted); }
+.ov-guide-actions { display: flex; gap: 8px; }
+.scene-tooltip { color: var(--text) !important; }
+.ov-tip { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: 12px system-ui, 'Segoe UI', sans-serif; color: var(--muted); }
+.ov-tip b { color: var(--text); font-weight: 600; }
