@@ -16,16 +16,20 @@ export type CardData = {
   impact?: 'broken' | 'path';
   /** The guide card opens beside this card. */
   guide?: boolean;
+  /** Where the simulated user is: this step ran, was skipped, failed, or is not revealed yet. */
+  sim?: { status: 'ran' | 'skipped' | 'error' | 'end' | 'notReached' | 'hidden'; current: boolean; reason: string };
 };
+
+const SIM_TEXT = { ran: 'Runs', skipped: 'Skipped', error: 'Fails', end: 'Token', notReached: 'Not reached', hidden: '' } as const;
 export type CardFlowNode = Node<CardData, 'card'>;
 
 /** One item on the map: what it is, its name, a few rows of detail, and its problems. */
 export const CardNode = memo(function CardNode({ data }: NodeProps<CardFlowNode>) {
-  const { card, direction, selected, dimmed, impact, guide } = data;
+  const { card, direction, selected, dimmed, impact, guide, sim } = data;
   const select = useMap((s) => s.select);
   const openGuide = useMap((s) => (guide ? s.guide : undefined));
   const state = card.issues.error ? 'has-error' : card.issues.warning ? 'has-warning' : '';
-  const classes = ['card', state, card.missing && 'missing', card.focus && 'focus', selected && 'selected', dimmed && 'dimmed', impact && `impact ${impact}`];
+  const classes = ['card', state, card.missing && 'missing', card.focus && 'focus', selected && 'selected', dimmed && 'dimmed', impact && `impact ${impact}`, sim && `sim sim-${sim.status}`, sim?.current && 'sim-current'];
   const [target, source] = direction === 'DOWN' ? [Position.Top, Position.Bottom] : [Position.Left, Position.Right];
 
   return (
@@ -39,7 +43,10 @@ export const CardNode = memo(function CardNode({ data }: NodeProps<CardFlowNode>
       data-key={card.key}
       data-state={state || 'ok'}
       data-impact={impact}
+      data-sim={sim?.status}
+      title={sim?.reason || undefined}
     >
+      {sim && sim.status !== 'hidden' && <span className={`sim-pill ${sim.status}`}>{SIM_TEXT[sim.status]}</span>}
       {openGuide && (
         <NodeToolbar isVisible position={direction === 'DOWN' ? Position.Right : Position.Bottom} align="start" offset={16}>
           <GuideCard guide={openGuide} />

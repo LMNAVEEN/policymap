@@ -64,6 +64,7 @@ export function TopBar({ onLoadFiles }: { onLoadFiles: () => void }) {
           <span className="count info">{counts.info}</span>
           {schemaPending ? <span className="pending">checking schema…</span> : <span className="pending done" data-testid="schema-done">schema checked</span>}
         </button>
+        <button onClick={() => setDialog({ type: 'export' })} data-testid="export">Export</button>
         <button onClick={() => setDialog({ type: 'ai' })} data-testid="ai-settings" title="AI help: a local model explains problems and suggests fixes">
           {ai.enabled && ai.model ? `AI: ${ai.model}` : 'AI off'}
         </button>

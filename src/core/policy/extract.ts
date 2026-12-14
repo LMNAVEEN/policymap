@@ -137,6 +137,7 @@ export function extractPolicy(doc: XmlDocument): ExtractedPolicy | null {
       const props: Record<string, string> = {};
       if (providerName) props.ClaimsProvider = providerName;
       if (protocol) Object.assign(props, pick(protocol, 'Name', 'Handler'));
+      Object.assign(props, metadataProps(src, el));
       add({ kind: 'technicalProfile', id: attrValue(el, 'Id') ?? '', el, label: displayName(el), props });
     }
   }
@@ -222,6 +223,18 @@ export function extractPolicy(doc: XmlDocument): ExtractedPolicy | null {
   for (let i = 1; i < defs.length; i++) visit(defs[i]!.el, i, true);
 
   return { policyId, basePolicyId, defs, refs };
+}
+
+/** Metadata that decides what a profile does at run time, for the journey simulation. */
+const METADATA_PROPS = new Set(['Operation', 'RaiseErrorIfClaimsPrincipalDoesNotExist', 'RaiseErrorIfClaimsPrincipalAlreadyExists']);
+
+function metadataProps(source: string, el: XmlElement): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const item of descendants(el, 'Metadata', 'Item')) {
+    const key = attrValue(item, 'Key');
+    if (key && METADATA_PROPS.has(key)) out[key] = textOf(source, item).trim();
+  }
+  return out;
 }
 
 function valueSpan(a: { valueStart: number; valueEnd: number }): Span {

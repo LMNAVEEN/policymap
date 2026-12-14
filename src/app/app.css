@@ -275,3 +275,51 @@ button.link.small, .small { font-size: 12px; }
 .form-grid { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px 10px; align-items: center; margin: 12px 0; }
 .form-grid .inline select { flex: 1; max-width: none; }
 .check { display: flex; gap: 6px; align-items: center; }
+
+/* Journey simulation */
+.sim-panel { margin: 12px; }
+.sim-open { background: var(--surface); }
+.simulator { width: 300px; max-height: calc(100vh - 250px); overflow-y: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); font-size: 13px; display: grid; gap: 8px; }
+.sim-head { display: flex; justify-content: space-between; align-items: center; }
+.sim-title { font-weight: 600; }
+.sim-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.sim-presets .chip-button { border-color: var(--line); }
+.sim-presets .chip-button.active { border-color: var(--accent); background: var(--accent-soft); }
+.sim-field { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.sim-field.check { display: flex; }
+.sim-field select { width: 100%; }
+.sim-outcome { margin: 0; }
+.sim-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sim-step { padding: 4px 8px; border-radius: 6px; border-left: 2px solid transparent; }
+.sim-step.current { background: var(--accent-soft); border-left-color: var(--accent); }
+.sim-step.hidden { opacity: 0.4; }
+.sim-step.skipped, .sim-step.notReached { color: var(--muted); }
+.sim-step.error .sim-status { color: var(--error); }
+.sim-step.ran .sim-status, .sim-step.end .sim-status { color: var(--accent); }
+.sim-status { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--faint); }
+.sim-reason { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.card.sim { position: relative; transition: border-color 0.2s, opacity 0.3s, box-shadow 0.2s; }
+.card.sim-hidden { opacity: 0.55; }
+.card.sim-ran, .card.sim-end { border-color: var(--accent); }
+.card.sim-skipped, .card.sim-notReached { opacity: 0.45; border-style: dashed; }
+.card.sim-error { border-color: var(--error); }
+.card.sim-current { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 18px rgba(142, 202, 230, 0.35); }
+.sim-pill { position: absolute; top: -9px; right: 10px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; padding: 0 7px; line-height: 17px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); }
+.sim-pill.ran, .sim-pill.end { color: #12161b; background: var(--accent); border-color: var(--accent); }
+.sim-pill.error { color: #fff; background: var(--error); border-color: var(--error); }
+
+/* Export */
+.export-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.export-list li { display: grid; grid-template-columns: 190px 1fr; gap: 12px; align-items: center; }
+.export-list button { text-align: left; }
+
+/* Guided demo */
+.demo-line { margin-top: 18px; color: var(--muted); }
+.tour { position: fixed; right: 24px; bottom: 48px; width: 360px; background: var(--surface); border: 1px solid var(--accent); border-radius: 12px; padding: 14px 16px 10px; z-index: 30; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); }
+.tour h3 { margin: 4px 0 6px; font-size: 16px; font-weight: 600; }
+.tour p { margin: 0 0 10px; line-height: 1.5; color: var(--text); }
+.tour-count { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+.tour-actions { display: flex; align-items: center; gap: 8px; }
+.tour-actions .spacer { flex: 1; }
+.tour-credit { font-size: 11px; color: var(--faint) !important; margin: 10px 0 0 !important; }
+.tour-spot { position: fixed; border: 2px solid var(--accent); border-radius: 10px; pointer-events: none; z-index: 29; box-shadow: 0 0 0 4px var(--accent-soft); }

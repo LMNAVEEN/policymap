@@ -2,6 +2,8 @@ import { Background, Controls, MarkerType, Panel, ReactFlow, ReactFlowProvider, 
 import type { NodeMouseHandler } from '@xyflow/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GuideCard } from '../edit/GuideCard';
+import { Simulator } from '../journey/Simulator';
+import type { CardData } from './CardNode';
 import { currentView, useMap } from '../state/store';
 import { buildView } from '../views/buildView';
 import type { View } from '../views/types';
@@ -61,6 +63,7 @@ function Flow() {
   const centerRequest = useMap((s) => s.centerRequest);
   const reducedMotion = useMap((s) => s.reducedMotion);
   const guide = useMap((s) => s.guide);
+  const sim = useMap((s) => s.sim);
   const { select, drill } = useMap.getState();
   const flow = useReactFlow();
 
@@ -109,17 +112,30 @@ function Flow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guide, laidOut]);
 
+  // The simulated path, when this view shows the simulated journey's steps.
+  const simSteps = useMemo(() => {
+    if (!sim || state.level !== 'steps' || state.journey !== sim.journey) return undefined;
+    const out = new Map<string, NonNullable<CardData['sim']>>();
+    sim.result.steps.forEach((s, i) => {
+      if (s.depth > 0) return;
+      const shown = i <= sim.playhead;
+      out.set(s.step, { status: shown ? s.status : 'hidden', current: i === sim.playhead, reason: shown ? s.reason : '' });
+    });
+    return out;
+  }, [sim, state]);
+
   const nodes = useMemo(
     () =>
       laidOut?.nodes.map((n) => {
         const isSelected = n.id === selected;
         const nodeImpact = impactOf(n.id);
         const hasGuide = n.id === guideAt;
-        if (!isSelected && !nodeImpact && !hasGuide) return n;
-        return { ...n, zIndex: hasGuide ? 10 : undefined, data: { ...n.data, selected: isSelected, impact: nodeImpact, guide: hasGuide } };
+        const nodeSim = simSteps?.get(n.id);
+        if (!isSelected && !nodeImpact && !hasGuide && !nodeSim) return n;
+        return { ...n, zIndex: hasGuide ? 10 : undefined, data: { ...n.data, selected: isSelected, impact: nodeImpact, guide: hasGuide, sim: nodeSim } };
       }) ?? [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [laidOut, selected, impact, guideAt],
+    [laidOut, selected, impact, guideAt, simSteps],
   );
 
   const edges = useMemo<LabeledFlowEdge[]>(() => {
@@ -133,7 +149,11 @@ function Flow() {
     return viewEdges.map((e) => {
       const touchesSelected = selected !== undefined && (e.from === selected || e.to === selected);
       const onPath = !!impactOf(e.from) && !!impactOf(e.to);
-      const color = e.broken || onPath ? COLORS.error : touchesSelected ? COLORS.accent : COLORS.edge;
+      // The simulated user walks along edges between steps that ran.
+      const simFrom = simSteps?.get(e.from);
+      const simTo = simSteps?.get(e.to);
+      const walked = !!simFrom && !!simTo && simFrom.status !== 'hidden' && (simTo.status === 'ran' || simTo.status === 'end');
+      const color = e.broken || onPath ? COLORS.error : walked || touchesSelected ? COLORS.accent : COLORS.edge;
       // Put the label at the end no other edge shares.
       const labelAt: LabelAt = into.get(e.to) === 1 ? 'target' : outOf.get(e.from) === 1 ? 'source' : 'middle';
       return {
@@ -143,13 +163,13 @@ function Flow() {
         type: 'labeled',
         label: e.label,
         data: { labelAt, broken: !!e.broken || onPath },
-        animated: onPath && !reducedMotion,
-        style: { stroke: color, strokeWidth: touchesSelected || onPath ? 2 : 1.4, strokeDasharray: e.dashed || e.broken ? '5 4' : undefined },
+        animated: (onPath || (walked && !!simTo?.current)) && !reducedMotion,
+        style: { stroke: color, opacity: simSteps && !walked && !onPath ? 0.45 : 1, strokeWidth: touchesSelected || onPath || walked ? 2 : 1.4, strokeDasharray: e.dashed || e.broken ? '5 4' : undefined },
         markerEnd: { type: MarkerType.ArrowClosed, color, width: 16, height: 16 },
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [laidOut, selected, impact, reducedMotion]);
+  }, [laidOut, selected, impact, reducedMotion, simSteps]);
 
   // Move the camera once the new cards are on screen: to a requested node, or to fit the view.
   // Only when the view (or the loaded files) change, so a schema result arriving later
@@ -193,6 +213,23 @@ function Flow() {
     return () => cancelAnimationFrame(frame);
   }, [guide, guideAt, laidOut, view, flow, reducedMotion]);
 
+  // While a simulation plays, keep the current step on screen.
+  useEffect(() => {
+    if (!sim?.playing || !simSteps || !laidOut || !wrapper.current) return;
+    const current = [...simSteps].find(([, v]) => v.current)?.[0];
+    const n = current && laidOut.nodes.find((x) => x.id === current);
+    if (!n) return;
+    const vp = flow.getViewport();
+    const left = n.position.x * vp.zoom + vp.x;
+    const top = n.position.y * vp.zoom + vp.y;
+    const right = left + (n.width ?? 0) * vp.zoom;
+    const bottom = top + (n.height ?? 0) * vp.zoom;
+    const { clientWidth: w, clientHeight: h } = wrapper.current;
+    if (left < 0 || top < 0 || right > w || bottom > h) {
+      flow.setCenter(n.position.x + (n.width ?? 0) / 2, n.position.y + (n.height ?? 0) / 2, { zoom: vp.zoom, duration: reducedMotion ? 0 : 400 });
+    }
+  }, [sim?.playing, simSteps, laidOut, flow, reducedMotion]);
+
   const onNodeClick: NodeMouseHandler<CardFlowNode> = (_, node) => select(node.id);
   const onNodeDoubleClick: NodeMouseHandler<CardFlowNode> = (_, node) => {
     if (node.data.card.drill) drill(node.data.card.drill);
@@ -221,8 +258,13 @@ function Flow() {
           <GuideCard guide={guide} />
         </Panel>
       )}
+      {state.level === 'steps' && model.nodes.has(state.journey) && (
+        <Panel position="top-left" className="sim-panel">
+          <Simulator journey={state.journey} />
+        </Panel>
+      )}
       {view.hidden > 0 && (
-        <Panel position="top-left" className="hidden-note">
+        <Panel position="bottom-center" className="hidden-note">
           {view.hidden} more items not shown. Open an item to see its part of the map.
         </Panel>
       )}

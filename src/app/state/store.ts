@@ -3,6 +3,8 @@ import type { CheckedFix, Command, HistoryState, Impact, Preview } from '../../c
 import { impactOf } from '../../core/edit/impact';
 import { DEFAULT_SETTINGS } from '../../core/guide/providers';
 import type { ModelSettings } from '../../core/guide/providers';
+import { simulate } from '../../core/journey/simulate';
+import type { Scenario, Simulation } from '../../core/journey/simulate';
 import type { InputFile } from '../../core/policy';
 import type { Issue } from '../../core/validate';
 import { sortIssues } from '../../core/validate/sort';
@@ -15,7 +17,17 @@ import type { ViewState } from '../views/types';
 export type LoadStatus = 'empty' | 'loading' | 'ready' | 'failed';
 
 /** Dialogs opened from the details panel. */
-export type Dialog = { type: 'delete'; key: string } | { type: 'xml'; key: string; fragment: number } | { type: 'ai' };
+export type Dialog = { type: 'delete'; key: string } | { type: 'xml'; key: string; fragment: number } | { type: 'ai' } | { type: 'export' };
+
+/** A journey being simulated: the scenario, its result, and how far the animation has got. */
+export interface SimState {
+  journey: string;
+  scenario: Scenario;
+  result: Simulation;
+  /** Index of the step shown as current; steps after it are not revealed yet. */
+  playhead: number;
+  playing: boolean;
+}
 
 /** The guide card: problems to explain, where they sit on the map, and what they break. */
 export interface Guide {
@@ -59,6 +71,9 @@ interface MapState {
   aiSettings: ModelSettings;
   /** Model addresses the user agreed to send to without asking again, until the page reloads. */
   aiConsent: string[];
+  sim?: SimState;
+  /** The guided demo, by step index. */
+  tour?: number;
   notice?: Notice;
   dialog?: Dialog;
 
@@ -73,6 +88,11 @@ interface MapState {
   /** Opens the guide for a problem from the list, on the map where it sits. */
   openGuide(issue: Issue): void;
   setAiSettings(settings: ModelSettings): void;
+  /** Starts or changes a simulation; with `play`, animates from the first step. */
+  simulateJourney(journey: string, scenario: Scenario, play?: boolean): void;
+  setPlayhead(index: number, playing?: boolean): void;
+  stopSimulation(): void;
+  setTour(step: number | undefined): void;
   allowAi(endpoint: string): void;
   setDialog(dialog: Dialog | undefined): void;
   notify(text: string, tone?: Notice['tone']): void;
@@ -120,6 +140,12 @@ export const useMap = create<MapState>((set, get) => {
       let selected = get().selected;
       if (selected && !model.nodes.has(selected)) selected = edit?.focus;
       const broke = edit?.added.some((i) => i.severity === 'error');
+      // A simulation follows edits: same scenario, new result.
+      const prevSim = get().sim;
+      const sim =
+        prevSim && model.nodes.has(prevSim.journey) && msg.revision !== loadRevision
+          ? { ...prevSim, result: simulate(model, prevSim.journey, prevSim.scenario), playing: false, playhead: Infinity }
+          : undefined;
       set({
         status: 'ready',
         model,
@@ -129,6 +155,7 @@ export const useMap = create<MapState>((set, get) => {
         selected,
         history: msg.history,
         editing: false,
+        sim,
         schemaPending: true,
         guide:
           edit && broke
@@ -192,7 +219,7 @@ export const useMap = create<MapState>((set, get) => {
       }
       revision++;
       loadRevision = revision;
-      set({ status: 'loading', error: undefined, schemaPending: true, trail: [ROOT], selected: undefined, guide: undefined, dialog: undefined, history: {} });
+      set({ status: 'loading', error: undefined, schemaPending: true, trail: [ROOT], selected: undefined, guide: undefined, dialog: undefined, history: {}, sim: undefined, tour: undefined });
       send({ type: 'load', revision, files });
     },
 
@@ -245,6 +272,25 @@ export const useMap = create<MapState>((set, get) => {
         // kept for this visit only
       }
       set({ aiSettings });
+    },
+    simulateJourney(journey, scenario, play = false) {
+      const model = get().model;
+      if (!model) return;
+      const result = simulate(model, journey, scenario);
+      set({ sim: { journey, scenario, result, playhead: play && !get().reducedMotion ? 0 : Infinity, playing: play && !get().reducedMotion } });
+    },
+    setPlayhead(index, playing) {
+      const sim = get().sim;
+      if (!sim) return;
+      const last = sim.result.steps.length - 1;
+      const playhead = Math.max(0, Math.min(index, last));
+      set({ sim: { ...sim, playhead: playhead >= last ? Infinity : playhead, playing: (playing ?? sim.playing) && playhead < last } });
+    },
+    stopSimulation() {
+      set({ sim: undefined });
+    },
+    setTour(tour) {
+      set({ tour });
     },
     allowAi(endpoint) {
       set({ aiConsent: [...get().aiConsent, endpoint] });

@@ -7,7 +7,12 @@ import type { ModelSettings, ProviderKind } from '../../core/guide/providers';
 import { describeRef } from '../panels/DetailPanel';
 import { useMap } from '../state/store';
 import { KIND_LABEL, nodeTitle } from '../views/text';
+import { presetsOf } from '../../core/journey/simulate';
+import { journeyReport, problemsReport } from '../../core/report';
+import { currentView } from '../state/store';
+import { viewLabel } from '../views/trail';
 import { DiffView } from './DiffView';
+import { download, downloadBlob } from './download';
 
 const XmlEditor = lazy(() => import('./XmlEditor'));
 
@@ -29,6 +34,7 @@ export function Dialogs() {
           {dialog.type === 'delete' && <DeleteDialog nodeKey={dialog.key} />}
           {dialog.type === 'xml' && <XmlDialog nodeKey={dialog.key} fragment={dialog.fragment} />}
           {dialog.type === 'ai' && <AiSettingsDialog />}
+          {dialog.type === 'export' && <ExportDialog />}
         </motion.div>
       )}
     </AnimatePresence>
@@ -268,6 +274,97 @@ function AiSettingsDialog() {
         >
           Save
         </button>
+      </div>
+    </div>
+  );
+}
+
+const slug = (s: string) => s.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export';
+
+/** Files, reports and a picture of the map, all made in the browser. */
+function ExportDialog() {
+  useEscape();
+  const model = useMap((s) => s.model)!;
+  const sim = useMap((s) => s.sim);
+  const view = useMap(currentView);
+  const { exportFiles, setDialog, notify } = useMap.getState();
+  const [busy, setBusy] = useState(false);
+  const modified = model.snapshot.files.filter((f) => f.modified).length;
+
+  const files = (all: boolean) =>
+    exportFiles(all).then(
+      (list) => {
+        download(list);
+        setDialog(undefined);
+      },
+      (e: Error) => notify(e.message, 'error'),
+    );
+
+  const report = () => {
+    const text = problemsReport(model.snapshot.files, model.issues);
+    downloadBlob('policy-check-report.md', new Blob([text], { type: 'text/markdown' }));
+    setDialog(undefined);
+  };
+
+  const walkthrough = () => {
+    if (!sim) return;
+    const preset = presetsOf(model, sim.journey).find((p) => JSON.stringify(p.scenario) === JSON.stringify(sim.scenario));
+    const label = preset?.label ?? (sim.scenario.accountExists ? 'existing account' : 'new account');
+    const text = journeyReport(sim.result, model.nodes, label);
+    downloadBlob(`journey-${slug(model.nodes.get(sim.journey)?.id ?? 'journey')}.md`, new Blob([text], { type: 'text/markdown' }));
+    setDialog(undefined);
+  };
+
+  const picture = async () => {
+    const el = document.querySelector<HTMLElement>('.react-flow');
+    if (!el) return;
+    setBusy(true);
+    try {
+      const { toBlob } = await import('html-to-image');
+      const skip = ['react-flow__controls', 'sim-panel', 'guide-panel', 'react-flow__node-toolbar'];
+      const blob = await toBlob(el, {
+        backgroundColor: '#1c1f24',
+        pixelRatio: 2,
+        filter: (node) => !(node instanceof HTMLElement && skip.some((c) => node.classList.contains(c))),
+      });
+      if (!blob) throw new Error('The picture could not be made.');
+      const { level, label } = viewLabel(view, model);
+      downloadBlob(`map-${slug(level)}-${slug(label)}.png`, blob);
+      setDialog(undefined);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="dialog" role="dialog" aria-label="Export" data-testid="export-dialog">
+      <h2>Export</h2>
+      <ul className="export-list">
+        <li>
+          <button onClick={() => files(true)} data-testid="export-all">All policy files</button>
+          <span className="muted">{model.snapshot.files.length} files in their original encoding{model.snapshot.files.length > 1 ? ', as a zip' : ''}.</span>
+        </li>
+        <li>
+          <button onClick={() => files(false)} disabled={!modified} data-testid="export-changed">Changed files</button>
+          <span className="muted">{modified ? `${modified} file${modified > 1 ? 's' : ''} changed since loading.` : 'No file has changed.'}</span>
+        </li>
+        <li>
+          <button onClick={report} data-testid="export-report">Problems report</button>
+          <span className="muted">Every problem with its file and line, as Markdown.</span>
+        </li>
+        <li>
+          <button onClick={walkthrough} disabled={!sim} data-testid="export-journey">Journey walk-through</button>
+          <span className="muted">{sim ? 'The simulated path, step by step, as Markdown.' : 'Simulate a journey first.'}</span>
+        </li>
+        <li>
+          <button onClick={picture} disabled={busy} data-testid="export-png">{busy ? 'Drawing…' : 'Picture of this view'}</button>
+          <span className="muted">The map as you see it, as PNG.</span>
+        </li>
+      </ul>
+      <div className="dialog-actions">
+        <button onClick={() => setDialog(undefined)}>Close</button>
       </div>
     </div>
   );

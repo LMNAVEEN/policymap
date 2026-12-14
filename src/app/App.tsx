@@ -1,5 +1,6 @@
 import { MotionConfig } from 'motion/react';
 import { useEffect, useRef } from 'react';
+import { Tour } from './demo/Tour';
 import { Dialogs, NoticeToast } from './edit/Dialogs';
 import { MapView } from './map/MapView';
 import { DetailPanel } from './panels/DetailPanel';
@@ -33,6 +34,7 @@ export function App() {
           <SearchPalette />
           <Dialogs />
           <NoticeToast />
+          <Tour />
           <input
             ref={fileInput}
             type="file"
@@ -65,7 +67,7 @@ function useKeyboard() {
       const s = useMap.getState();
       if (!s.model) return;
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
-      if (s.dialog) return; // dialogs handle their own keys
+      if (s.dialog || s.tour !== undefined && e.key === 'Escape') return; // dialogs and the tour handle their own keys
       const mod = e.ctrlKey || e.metaKey;
       if (mod && !typing && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
         e.preventDefault();

@@ -1,0 +1,2 @@
+# The demo policies are kept byte for byte as Microsoft publishes them (mixed CRLF/LF, BOM).
+src/demo/starter-pack/*.xml -text

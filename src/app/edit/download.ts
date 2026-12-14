@@ -5,6 +5,11 @@ export function download(files: { path: string; bytes: Uint8Array }[]) {
     files.length === 1
       ? [new Blob([files[0]!.bytes as BlobPart], { type: 'application/xml' }), baseName(files[0]!.path)]
       : [new Blob([zip(files) as BlobPart], { type: 'application/zip' }), 'policies.zip'];
+  downloadBlob(name, blob);
+}
+
+/** Saves one generated file, such as a report or a picture. */
+export function downloadBlob(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

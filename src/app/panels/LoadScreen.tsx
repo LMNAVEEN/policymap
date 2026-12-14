@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { InputFile } from '../../core/policy';
+import { startDemo } from '../demo/Tour';
 import { useMap } from '../state/store';
 
 /** Reads the chosen files' bytes. Only .xml files are kept; folder structure is dropped. */
@@ -79,6 +80,9 @@ export function LoadScreen() {
             />
           </label>
         </div>
+        <p className="demo-line">
+          New here? <button className="link" onClick={() => startDemo()} data-testid="demo">Try the guided demo</button> with Microsoft’s starter pack.
+        </p>
         {status === 'loading' && <p className="muted" role="status">Reading policies…</p>}
         {status === 'failed' && <p className="error-text" role="alert">Could not read the files: {error}</p>}
         {note && <p className="warning-text" role="alert">{note}</p>}
